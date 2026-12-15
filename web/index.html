@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="application-name" content="clash-tools-local-meter">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流量簿 · olk-clash-tools</title>
+<link rel="icon" href="/icon.ico"><link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap nav">
+  <div class="brand"><img src="/icon.ico" alt="" width="34" height="34">流量簿 <span>olk-clash-tools</span></div>
+  <div class="actions"><span class="status" id="status">连接中</span>
+    <button id="settings" aria-label="设置" title="设置"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span>设置</span></button>
+    <button class="square" id="exit" title="退出监控" aria-label="退出监控"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0"/></svg></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="headline">
+    <h1>GPT 用量总览</h1>
+    <div class="calendar">
+      <button id="prev" class="square" title="前一天" aria-label="前一天"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+      <input type="date" id="date" aria-label="查看日期" min="2000-01-01">
+      <button id="next" class="square" title="后一天" aria-label="后一天"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+      <button id="today">今天</button>
+    </div>
+  </div>
+  <div role="status" id="warning" hidden></div>
+  <div class="overview">
+    <section class="hero">
+      <div class="hero-top">
+        <div><div class="label" id="chargeTitle">今日预估扣量</div>
+          <div class="big" id="cost">—</div><div class="cap" id="dailyLimit">等待采集</div>
+        </div>
+        <button class="ring" id="setLimit" title="设置每日提醒" aria-label="设置每日提醒">
+          <svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="49"/><circle id="arc" pathLength="100" cx="55" cy="55" r="49" stroke-dasharray="0 100"/></svg>
+          <b id="percent">—</b><small>提醒额度</small>
+        </button>
+      </div>
+      <div class="sums"><div><div class="label">实测传输</div><strong id="raw">—</strong></div>
+        <div><div class="label" id="monthLabel">本月预估扣量</div><strong id="monthly">—</strong></div>
+      </div>
+    </section>
+    <section class="panel live">
+      <div class="section-head"><h2>GPT 实时速率</h2><span id="connections">等待连接</span></div>
+      <div class="speed">
+        <div><span>↓ 下载</span><strong id="down">—</strong></div>
+        <div><span>↑ 上传</span><strong id="up">—</strong></div>
+      </div>
+      <div class="trace" id="trace" aria-label="最近六十秒的下载与上传速率">
+        <svg id="plot" viewBox="0 0 600 88" preserveAspectRatio="none" role="img">
+          <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#10ad94" stop-opacity=".22"/><stop offset="100%" stop-color="#10ad94" stop-opacity=".01"/></linearGradient></defs>
+          <path class="grid" d="M0 2H600 M0 43H600 M0 85H600"/>
+          <path id="fill"/><path id="lineDown"/><path id="lineUp"/>
+        </svg>
+        <div id="probe" hidden></div><span id="scale"></span>
+      </div>
+      <div class="axis"><span>60 秒前</span><span id="currentNode"></span><span>现在</span></div>
+    </section>
+  </div>
+  <section class="panel detail">
+    <div class="section-head toolrow">
+      <div class="tabs"><button id="nodesTab" class="on">节点明细</button><button id="daysTab">每日记录</button></div>
+      <div class="right">
+        <select id="filter" aria-label="流量类型"><option value="all">全部流量</option><option value="gpt">GPT 专用</option><option value="proxy">普通代理</option><option value="direct">直连</option></select>
+        <select id="period" aria-label="记录天数" hidden><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+        <button id="export" title="导出当前表格 CSV"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出</button>
+      </div>
+    </div>
+    <div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
+    <div class="meta"><span id="duration"></span><span id="gap"></span></div>
+  </section>
+  <footer>
+    <span>每 0.5 秒采样 · 关闭网页后继续统计 · 仅本机保存</span>
+    <button id="how">统计说明 <span>?</span></button>
+  </footer>
+</main>
+<dialog id="config">
+  <form id="form">
+    <div class="section-head"><h2>提醒与倍率</h2><button type="button" class="close square" aria-label="关闭">×</button></div>
+    <label for="limit">GPT 每日预估扣量提醒（MB）</label>
+    <input id="limit" type="number" min="0" max="1000000" step="1" required>
+    <p>1 GB = 1000 MB。达到提醒值时尝试发送一次 Windows 通知，不会断开网络。填 0 关闭提醒。</p>
+    <label>节点倍率</label>
+    <p>留空时按节点名称识别，无法识别时按 1 倍估算。手动修改会重新计算历史估值，实测流量不变。</p>
+    <div id="rateList"></div>
+    <div class="formend"><button type="button" class="close">取消</button><button class="primary">保存设置</button></div>
+  </form>
+</dialog>
+<dialog id="info">
+  <div class="section-head"><h2>统计说明</h2><button class="close square" aria-label="关闭">×</button></div>
+  <h3>这里记录什么</h3>
+  <p>按电脑本地日期汇总从启动起观察到的连接增量。链路含「GPT 专用」的请求单独统计，包含使用该组的 Codex 和 API。即使走同一节点，普通代理也会单独列出。图表始终显示最近 60 秒。</p>
+  <h3>预估扣量怎么算</h3>
+  <p>每个节点的上传加下载，再乘以该节点的倍率。直连按 0 计算。数字采用十进制单位，提醒按当天 GPT 的合计估值触发。服务商的最终扣量可能有差异。</p>
+  <h3>为什么有未归属流量</h3>
+  <p>工具只读本机活动连接。短连接、连接关闭前的最后一段数据或采样时间差会导致偏差。内核总量增量超过已归属流量的部分单独显示，不估算费用。断线、休眠与未运行期间不补记。</p>
+  <h3>如何退出</h3>
+  <p>点击看板右上角的电源按钮或右键托盘图标退出。重新双击 Start.cmd 打开。数据保存在本机 %LOCALAPPDATA%\ClashTools 目录。</p>
+</dialog>
+<dialog id="quit"><h2>退出流量监控？</h2><p>已记录的统计会保留。退出后停止采集和提醒，Clash 会继续正常工作。仅关闭浏览器标签页可以保留后台监控。</p>
+  <div class="formend"><button class="close">取消</button><button id="stop" class="danger">确认退出</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
