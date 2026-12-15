@@ -35,26 +35,72 @@ class Monitor:
         self.error = "正在连接 Clash Verge"
         self.last = 0
         self.last_day = None
+        self.cleaned_on = None
+        self.history_epoch = 0
         self.speeds = deque(maxlen=6)
         self.timeline = deque(maxlen=60)
         self.worker = threading.Thread(target=self.run, name="sampler", daemon=True)
 
+    def maintain(self, today):
+        # Maintenance also runs while Clash is disconnected.
+        with self.lock:
+            if today != self.cleaned_on:
+                self.db.prune(today)
+                self.cleaned_on = today
+
+    def manage(self, action, obj):
+        with self.lock:
+            if self.stop.is_set():
+                raise ValueError()
+            result = {}
+            today = date.today()
+            if action == "retention":
+                result["removed"] = self.db.prune(today, obj["keep"], confirmed=obj.get("confirm"))
+                self.cleaned_on = today
+            elif action == "backup":
+                result["filename"] = self.db.backup()
+            elif action == "folder":
+                directory = self.db.backup_dir
+                if not directory.is_dir() or os.name != "nt":
+                    raise ValueError()
+                os.startfile(str(directory), "explore")
+            elif action == "compact":
+                result = self.db.compact()
+            elif action == "clear":
+                if obj.get("confirm") != "CLEAR_HISTORY":
+                    raise ValueError()
+                self.db.clear_history()
+                self.history_epoch += 1
+                self.timeline.clear()
+                self.speeds.clear()
+                self.live = {}
+            else:
+                raise ValueError()
+            return dict(ok=True, **result)
+
     def run(self):
         tracker = CounterDelta()
+        epoch = self.history_epoch
         next_flush = next_alert = 0
         while not self.stop.is_set():
             started = time.monotonic()
             delay = SAMPLE
             try:
+                self.maintain(date.today())
                 snap = self.reader.read()
                 now = time.monotonic()
-                elapsed, totals, increments, live = tracker.step(snap, now)
-                del snap
-                day = date.today().isoformat()
                 warning = None
                 with self.lock:
                     if self.stop.is_set():
                         break
+                    if epoch != self.history_epoch:
+                        # The read may have started before history was cleared.
+                        tracker.reset()
+                        epoch = self.history_epoch
+                        continue
+                    elapsed, totals, increments, live = tracker.step(snap, now)
+                    del snap
+                    day = date.today().isoformat()
                     if day != self.last_day or not elapsed:
                         self.speeds.clear()
                         next_alert = 0
@@ -111,6 +157,7 @@ class Monitor:
             actual_live = self.live if not error else {}
             live = actual_live if selected == today else {}
             report = self.db.report(selected, period, live)
+            report["retentionStart"] = self.db.cutoff(today, self.db.keep)
             interval = sum(t for t, _, _ in self.speeds) or 1
             epoch = int(time.time())
             points = {t: (up, down) for t, up, down in self.timeline}
@@ -185,6 +232,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ASSETS:
             name, mime = ASSETS[url.path]
             return self.send(200, (WEB / name).read_bytes(), mime)
+        if url.path == "/api/storage":
+            try:
+                with self.server.monitor.lock:
+                    info = self.server.monitor.db.storage(date.today())
+                return self.send(200, info)
+            except Exception:
+                return self.send(500, {"error": "无法读取本地数据占用"})
         if url.path == "/api/status":
             try:
                 args = parse_qs(url.query)
@@ -199,17 +253,29 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {})
 
     def do_POST(self):
+        # Drain a bounded body before replying, including on rejected requests.
+        # Windows can reset the connection if it closes with unread client data.
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.send(400, {})
+        if not 0 <= size <= 131072:
+            return self.send(413, {})
+        payload = self.rfile.read(size)
         if (not self.valid() or self.headers.get("Origin") != self.server.url or
             self.headers.get("X-Meter-Token") != self.server.token or
             self.headers.get_content_type() != "application/json"):
             return self.send(403, {})
-        if self.path not in ("/api/settings", "/api/quit"):
+        storage_actions = ("/api/retention", "/api/backup", "/api/folder", "/api/compact", "/api/clear")
+        if self.path not in ("/api/settings", "/api/quit", *storage_actions):
             return self.send(404, {})
         try:
-            size = int(self.headers.get("Content-Length","0"))
-            if not 1 <= size <= 131072:
+            obj = json.loads(payload)
+            if not isinstance(obj, dict):
                 raise ValueError()
-            obj = json.loads(self.rfile.read(size))
+            if self.path in storage_actions:
+                result = self.server.monitor.manage(self.path[5:], obj)
+                return self.send(200, result)
             if self.path == "/api/quit":
                 self.send(200, {"ok": True})
                 self.server.monitor.stop.set()
@@ -218,6 +284,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.monitor.db.configure(obj["limit"], obj["rates"])
             self.send(200, {"ok": True})
         except (ValueError, KeyError, TypeError, OverflowError):
-            self.send(400, {"error": "请检查每日提醒和倍率的数值"})
+            self.send(400, {"error": "选项无效或需要重新确认，请刷新后再试"})
         except Exception:
-            self.send(500, {"error": "保存失败，请检查本地数据库"})
+            self.send(500, {"error": "操作失败，请检查本地磁盘空间、权限或数据库占用"})

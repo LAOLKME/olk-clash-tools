@@ -1,13 +1,18 @@
 """Count deltas in memory; only local-day aggregates are persisted."""
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from contextlib import closing
 import math
+from pathlib import Path
 import re
 import sqlite3
+import tempfile
 
 GPT_GROUP = "GPT 专用"
 RATE = re.compile(r"(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*倍率")
 DAY_MB = 1000  # decimal MB of estimated GPT quota
+KEEP_DAYS = (7, 30, 90, 365)
+DEFAULT_KEEP = 90
 DIRECT = {"DIRECT", "COMPATIBLE", "REJECT", "REJECT-DROP", "PASS"}
 
 
@@ -74,6 +79,7 @@ class Store:
     """Use under a single application lock. WAL commits are batched by the owner."""
 
     def __init__(self, path):
+        self.path = None if str(path) == ":memory:" else Path(path).resolve()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
@@ -88,7 +94,11 @@ class Store:
             CREATE TABLE IF NOT EXISTS rates (node TEXT PRIMARY KEY, rate REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
         """)
-        self.limit = dict(self.db.execute("SELECT key,value FROM prefs")).get("limit", DAY_MB)
+        prefs = dict(self.db.execute("SELECT key,value FROM prefs"))
+        self.limit = prefs.get("limit", DAY_MB)
+        self.keep = prefs.get("retention", DEFAULT_KEEP)
+        if self.keep not in KEEP_DAYS:
+            self.keep = DEFAULT_KEEP
         self.rates = dict(self.db.execute("SELECT node,rate FROM rates"))
         self.pending = defaultdict(Counter)
         self.coverage = defaultdict(Counter)
@@ -117,6 +127,102 @@ class Store:
     def close(self):
         self.flush()
         self.db.close()
+
+    @staticmethod
+    def cutoff(today, keep):
+        if type(keep) is not int or keep not in KEEP_DAYS:
+            raise ValueError("Unsupported retention")
+        return (today - timedelta(days=keep - 1)).isoformat()
+
+    def history_dates(self):
+        dates = {row[0] for row in self.db.execute("SELECT day FROM days UNION SELECT day FROM usage")}
+        return dates.union(self.coverage, (k[0] for k in self.pending))
+
+    def prune(self, today, keep=None, *, confirmed=False):
+        """Run on startup/day change, or apply a user-selected window atomically."""
+        automatic = keep is None
+        keep = self.keep if automatic else keep
+        cutoff = self.cutoff(today, keep)
+        expired = sum(d < cutoff for d in self.history_dates())
+        if expired and not automatic and confirmed is not True:
+            raise ValueError("Retention change needs confirmation")
+        if expired:
+            self.flush()
+        with self.db:
+            if not automatic:
+                self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('retention', ?)", (keep,))
+            if expired:
+                self.db.execute("DELETE FROM usage WHERE day < ?", (cutoff,))
+                self.db.execute("DELETE FROM days WHERE day < ?", (cutoff,))
+        self.keep = keep
+        return expired
+
+    def clear_history(self):
+        # Only discard buffered measurements once the deletion commits.
+        with self.db:
+            self.db.execute("DELETE FROM usage")
+            self.db.execute("DELETE FROM days")
+        self.pending.clear()
+        self.coverage.clear()
+
+    @property
+    def backup_dir(self):
+        if self.path is None:
+            raise ValueError("No local database file")
+        return self.path.parent / "backups"
+
+    def file_sizes(self):
+        sizes = {}
+        for key, suffix in (("main",""), ("wal","-wal"), ("shm","-shm")):
+            try:
+                sizes[key] = Path(str(self.path) + suffix).stat().st_size if self.path else 0
+            except FileNotFoundError:
+                sizes[key] = 0
+        return sizes
+
+    def storage(self, today):
+        dates = sorted(self.history_dates())
+        files = self.file_sizes()
+        backups = []
+        if self.path:
+            for path in self.backup_dir.glob("meter-*.sqlite3"):
+                try:
+                    backups.append((path.name, path.stat().st_size))
+                except FileNotFoundError:
+                    continue
+        options = []
+        for keep in KEEP_DAYS:
+            start = self.cutoff(today, keep)
+            options.append(dict(keep=keep, start=start, expired=sum(d < start for d in dates)))
+        return dict(files=files, total=sum(files.values()), keep=self.keep, options=options,
+                    count=len(dates), first=dates[0] if dates else None, last=dates[-1] if dates else None,
+                    backupCount=len(backups), backupBytes=sum(size for _,size in backups),
+                    latest=max(backups)[0] if backups else None)
+
+    def backup(self):
+        """Export a verified SQLite snapshot, including recent WAL and buffered writes."""
+        directory = self.backup_dir
+        directory.mkdir(exist_ok=True)
+        self.flush()
+        filename = datetime.now().strftime("meter-%Y%m%d-%H%M%S-%f.sqlite3")
+        # Only publish a complete standalone file. Failed snapshots leave no partial backup.
+        with tempfile.TemporaryDirectory(dir=directory) as temp:
+            partial = Path(temp) / filename
+            with closing(sqlite3.connect(partial)) as dest:
+                self.db.backup(dest)
+                dest.execute("PRAGMA journal_mode=DELETE")
+                if dest.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                    raise sqlite3.DatabaseError("Backup validation failed")
+            partial.rename(directory / filename)
+        return filename
+
+    def compact(self):
+        self.flush()
+        before = sum(self.file_sizes().values())
+        self.db.execute("VACUUM")
+        busy = self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        after = sum(self.file_sizes().values())
+        return dict(before=before, after=after, busy=bool(busy))
 
     def configure(self, limit, rates):
         if type(limit) is not int or not 0 <= limit <= 1_000_000:

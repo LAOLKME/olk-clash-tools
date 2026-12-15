@@ -82,9 +82,10 @@ function render(){
   $("next").disabled=today;
   $("today").disabled=today;
   $("chargeTitle").textContent=(today?"今日":"当日")+"预估扣量";
-  $("monthLabel").textContent=today?"本月预估扣量":"月初至当日预估";
+  const partial=v.retentionStart>d.day.slice(0,7)+"-01";
+  $("monthLabel").textContent=partial?"当月保留记录预估":today?"本月预估扣量":"月初至当日预估";
   metric("cost",d.cost);metric("monthly",v.monthCost);
-  $("monthly").title="月初至所选日期实测 "+bytes(v.monthBytes);
+  $("monthly").title=(partial?"保留期内截至所选日期实测 ":"月初至所选日期实测 ")+bytes(v.monthBytes);
   metric("raw",d.gpt);
   $("raw").title="上传 "+bytes(d.up)+" · 下载 "+bytes(d.down);
   metric("down",v.downSpeed,"/s");metric("up",v.upSpeed,"/s");
@@ -157,7 +158,7 @@ function renderTable(){
   if(!list.length){
     const row=document.createElement("tr"),c=row.insertCell();
     c.colSpan=currentTitles.length; c.className="empty";
-    c.textContent=d.seconds?"所选分类暂无流量":"该日暂无采集记录";
+    c.textContent=d.seconds?"所选分类暂无流量":d.day<view.retentionStart?"该日已超出历史保留期":"该日暂无采集记录";
     rows.append(row);
   }
   $("columns").replaceChildren(head);
@@ -215,10 +216,126 @@ $("how").onclick=()=>$("info").showModal();
 $("exit").onclick=()=>$("quit").showModal();
 document.querySelectorAll(".close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 async function post(action,obj){
-  if(!view)throw Error();
+  if(!view)throw Error("监控尚未连接");
   const r=await fetch("/api/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-Meter-Token":view.token},body:JSON.stringify(obj)});
-  if(!r.ok)throw Error();
+  const data=await r.json();
+  if(!r.ok)throw Error(data.error||"操作失败，请刷新后再试");
+  return data;
 }
+
+let diskInfo, diskBusy=false, diskRequest=0, pendingConfirmation=null;
+function diskMessage(text, error=false){
+  $("storageStatus").textContent=text;
+  $("storageStatus").hidden=!text;
+  $("storageStatus").classList.toggle("failed",error);
+}
+function showCutoff(){
+  if(!diskInfo)return;
+  const choice=diskInfo.options.find(item=>item.keep===Number($("keep").value));
+  $("applyKeep").disabled=choice.keep===diskInfo.keep;
+  $("keepHint").textContent="含今天，保留 "+choice.start+" 起的记录。"+
+    (choice.expired?"保存将清理 "+choice.expired+" 天记录。":"启动和跨天时自动清理。");
+}
+function showDisk(data, reset){
+  diskInfo=data;
+  $("diskTotal").textContent=bytes(data.total);
+  const sizes=[data.files.main,data.files.wal,data.files.shm];
+  for(const [i,key] of ["Main","Wal","Shm"].entries()){
+    $("disk"+key).textContent=bytes(sizes[i]);
+    $("disk"+key).title=fmt(sizes[i])+" B";
+    document.querySelectorAll(".diskBar i")[i].style.width=(100*sizes[i]/(data.total||1))+"%";
+  }
+  $("diskDates").textContent=data.count?"已记录 "+data.count+" 天 · "+data.first+(data.last===data.first?"":" 至 "+data.last):"暂无历史记录";
+  $("backups").textContent=data.backupCount?
+    data.backupCount+" 份备份 · 另占 "+bytes(data.backupBytes):"单独保存用量和设置，不参与自动清理。";
+  $("backups").title=data.latest||"";
+  $("openBackups").hidden=!data.backupCount;
+  if(reset)$("keep").value=String(data.keep);
+  showCutoff();
+}
+async function loadDisk(reset=false){
+  const request=++diskRequest;
+  try{
+    const r=await fetch("/api/storage",{signal:AbortSignal.timeout(5000)});
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(request!==diskRequest||!$("storage").open)return;
+    showDisk(data,reset||!diskInfo);
+    $("storageControls").disabled=diskBusy;
+  }catch{
+    if(request===diskRequest&&$("storage").open){
+      $("storageControls").disabled=true;
+      diskMessage("读取失败，请确认已重启新版流量簿。",true);
+    }
+  }
+}
+$("storageButton").onclick=()=>{
+  diskInfo=null;
+  diskMessage("");
+  $("storageControls").disabled=true;
+  $("storage").showModal();
+  loadDisk(true);
+};
+$("storage").onclose=()=>{diskRequest++};
+$("storage").oncancel=e=>{if(diskBusy)e.preventDefault()};
+setInterval(()=>{
+  if($("storage").open&&!document.hidden&&!diskBusy&&!$("storageConfirm").open)loadDisk();
+},5000);
+async function manage(action, body={}){
+  if(diskBusy||!diskInfo)return;
+  diskBusy=true;
+  diskRequest++;
+  $("storageControls").disabled=true;
+  $("storage").querySelector(".close").disabled=true;
+  diskMessage("正在处理…");
+  try{
+    const result=await post(action,body);
+    if(action==="backup")diskMessage("已验证并保存 "+result.filename);
+    if(action==="folder")diskMessage("已打开本机备份文件夹。");
+    if(action==="compact"){
+      const amount=result.before-result.after;
+      diskMessage(result.busy?"主库已整理。日志正在使用，请稍后再试。":
+        "压缩完成，"+(amount>0?"释放 "+bytes(amount):"没有可释放的空间")+"。");
+    }
+    if(action==="retention")diskMessage("已设为保留 "+body.keep+" 天，清理了 "+result.removed+" 天记录。");
+    if(action==="clear")diskMessage("已清空历史。采集继续，新流量将从零开始累计。");
+    refresh(true);
+  }catch(e){
+    diskMessage(e.message||"操作失败，请重试。",true);
+  }finally{
+    await loadDisk(action==="retention");
+    diskBusy=false;
+    $("storageControls").disabled=!diskInfo;
+    $("storage").querySelector(".close").disabled=false;
+  }
+}
+function confirmDisk(title,text,label,operation){
+  $("confirmTitle").textContent=title;
+  $("confirmText").textContent=text;
+  $("confirmAction").textContent=label;
+  pendingConfirmation=operation;
+  $("storageConfirm").showModal();
+}
+$("confirmAction").onclick=()=>{
+  const operation=pendingConfirmation;
+  pendingConfirmation=null;
+  $("storageConfirm").close();
+  if(operation)operation();
+};
+$("storageConfirm").onclose=()=>{pendingConfirmation=null};
+$("keep").onchange=showCutoff;
+$("applyKeep").onclick=()=>{
+  const option=diskInfo.options.find(item=>item.keep===Number($("keep").value));
+  if(!option.expired)return manage("retention",{keep:option.keep});
+  confirmDisk("缩短历史保留期？","保存后会立即删除 "+option.start+" 之前的 "+option.expired+
+    " 天记录。无法撤销，建议先备份。","确认清理",()=>manage("retention",{keep:option.keep,confirm:true}));
+};
+$("backup").onclick=()=>manage("backup");
+$("openBackups").onclick=()=>manage("folder");
+$("compact").onclick=()=>manage("compact");
+$("clear").onclick=()=>confirmDisk("清空全部历史统计？",
+  "包括今天在内的所有节点统计和实时曲线都将清空。倍率、提醒设置、保留期限和已有备份会保留。此操作无法撤销，建议先备份。",
+  "确认清空",()=>manage("clear",{confirm:"CLEAR_HISTORY"}));
 $("form").onsubmit=async e=>{
   e.preventDefault();
   const rates=Object.create(null);

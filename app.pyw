@@ -1,10 +1,18 @@
 """Launch with pythonw on Windows. Reopening the launcher reuses the local instance."""
+import sys
+
+sys.dont_write_bytecode = True
+
 import ctypes
 import http.client
 import os
 from pathlib import Path
-import sys
 import threading
+
+# The official embeddable runtime starts with an isolated module path.
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from meter.service import HOST, PORT, WEB, Monitor, LocalServer
 
 

@@ -85,6 +85,44 @@ td:first-child{white-space:normal;min-width:180px;max-width:380px;overflow-wrap:
 .badge.gpt{background:#e2f6f0;color:#067260}.badge.proxy{background:#efedfc;color:#6658b5}
 .rate{color:#4b616a;border:0;border-bottom:1px dashed #b2c3c4;border-radius:0;padding:0;background:none}
 .rate:hover{color:var(--mint)}
+#storage{width:min(530px,94%);padding:22px 25px 16px}
+#storage fieldset{min-width:0;margin:0;padding:0;border:none}
+#storage fieldset:disabled{opacity:.65}
+.disk{margin-top:12px;background:#f1f7f6;padding:15px 17px;border-radius:13px}
+.disk .section-head{font-size:13px;color:#405c5b}
+.disk strong{font-size:23px;color:#115851;line-height:1.25}
+.diskBar{height:8px;background:#d3e4e1;display:flex;overflow:hidden;border-radius:8px;margin:12px 0}
+.diskBar i,.fileKeys span{--key:#0c917e}
+.diskBar i:nth-child(2),.fileKeys span:nth-child(2){--key:#7771cc}
+.diskBar i:nth-child(3),.fileKeys span:nth-child(3){--key:#db953c}
+.diskBar i{background:var(--key)}
+.fileKeys{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;font-size:12px;color:#334e53}
+.fileKeys span:before{content:"";display:inline-block;height:7px;width:7px;border-radius:50%;margin-right:5px;background:var(--key)}
+.fileKeys b{font-weight:600}
+#diskDates{font-size:12px;margin:7px 0 0}
+.keepRow,.storageRow{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.keepRow{margin-top:7px}.keepRow select{flex:1;height:38px}
+#keepHint{margin:6px 0 13px}
+.storageRow{padding:13px 0;border-top:1px solid var(--line)}
+.storageRow h3,#storage label{font-size:14px;margin:0}
+#storage label{margin-top:16px}
+.storageRow p{margin:3px 0 0;font-size:13px;line-height:1.5}
+#openBackups{color:var(--mint);font-size:12px;background:none;border:0;padding:3px 0 0}
+#storageStatus{background:#e3f7f1;color:#086758;padding:8px 11px;margin-top:12px;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
+#storageStatus.failed{background:#fff1ea;color:#aa3e28}
+.outlineDanger{color:#a43c2c;border-color:#efc9c2}
+.outlineDanger:hover{background:#fff5f2;border-color:#d9978b}
+@media(max-width:600px){
+  #storage{padding:15px 17px 8px}.disk{padding:12px}
+  .storageRow{padding:12px 0}.keepRow button,.storageRow button{padding:7px 10px}
+  #settings span{display:none}#settings{padding:8px}
+}
+@media(max-width:435px){
+  #storageButton span{display:none}#storageButton{padding:8px}
+  .fileKeys{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+  .fileKeys b{display:block}.fileKeys span:before{margin-right:3px}
+  .storageRow p{font-size:12px}
+}
 @media(max-width:895px) {
   .scroll{max-height:none;overflow:visible}
   table,tbody{display:block}
