@@ -57,10 +57,10 @@ class CountTest(unittest.TestCase):
         self.assertEqual(m.step(sample(20,50,("abc",5,50,[NODE])),2)[2],{OTHER:[0,20]})
 
     def test_identification(self):
-        self.assertEqual(multiplier("0.5倍率",{}),(0.5,"节点名称"))
+        self.assertEqual(multiplier("0.5倍率",{}),(0.5,"name"))
         self.assertEqual(multiplier("1.1倍率-新加坡",{})[0],1.1)
         self.assertEqual(multiplier(NODE,{NODE:3})[0],3)
-        self.assertEqual(multiplier("普通线路",{}),(1,"默认"))
+        self.assertEqual(multiplier("普通线路",{}),(1,"default"))
         self.assertEqual(category(["DIRECT","🎯不用代理"]),("direct","DIRECT"))
         self.assertEqual(category([NODE,"普通","GPT 专用"]),GPT)
         self.assertIsNone(category([]))

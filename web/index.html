@@ -1,54 +1,69 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="application-name" content="clash-tools-local-meter">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>流量簿 · olk-clash-tools</title>
+<title data-i18n="page.title">Traffic Meter · olk-clash-tools</title>
 <link rel="icon" href="/icon.ico"><link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
 <header><div class="wrap nav">
-  <div class="brand"><img src="/icon.ico" alt="" width="34" height="34">流量簿 <span>olk-clash-tools</span></div>
-  <div class="actions"><span class="status" id="status">连接中</span>
-    <button id="storageButton" aria-label="数据管理" title="数据管理"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg><span>数据管理</span></button>
-    <button id="settings" aria-label="设置" title="设置"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span>设置</span></button>
-    <button class="square" id="exit" title="退出监控" aria-label="退出监控"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0"/></svg></button>
+  <div class="brand"><img src="/icon.ico" alt="" width="34" height="34"><span data-i18n="page.brand">Traffic Meter</span> <span class="product">olk-clash-tools</span></div>
+  <div class="actions"><span class="status" id="status" data-i18n="page.connecting">Connecting</span>
+    <div class="language">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+      <select id="language" aria-label="Language" data-label="page.language" title="Language" data-tip="page.language" disabled>
+        <option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option>
+      </select>
+    </div>
+    <button id="storageButton" aria-label="Storage" data-label="page.storage" title="Storage" data-tip="page.storage"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg><span data-i18n="page.storage">Storage</span></button>
+    <button id="settings" aria-label="Settings" data-label="page.settings" title="Settings" data-tip="page.settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span data-i18n="page.settings">Settings</span></button>
+    <button class="square" id="exit" title="Quit monitoring" data-tip="page.quit" aria-label="Quit monitoring" data-label="page.quit"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0"/></svg></button>
   </div>
 </div></header>
 <main class="wrap">
   <div class="headline">
-    <h1>GPT 用量总览</h1>
+    <h1 data-i18n="page.heading">GPT usage</h1>
     <div class="calendar">
-      <button id="prev" class="square" title="前一天" aria-label="前一天"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
-      <input type="date" id="date" aria-label="查看日期" min="2000-01-01">
-      <button id="next" class="square" title="后一天" aria-label="后一天"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
-      <button id="today">今天</button>
+      <button id="prev" class="square" title="Previous day" data-tip="page.prev" aria-label="Previous day" data-label="page.prev"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+      <input type="date" id="date" aria-label="View date" data-label="page.date" min="2000-01-01">
+      <button id="next" class="square" title="Next day" data-tip="page.next" aria-label="Next day" data-label="page.next"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+      <button id="today" data-i18n="page.today">Today</button>
     </div>
   </div>
   <div role="status" id="warning" hidden></div>
+  <section id="protection" hidden>
+    <div class="guardCopy">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6Z"/><path d="m8 12 3 3 5-6"/></svg>
+      <div><h2 id="guardTitle"></h2><div id="guardNote" role="status"></div></div>
+    </div>
+    <div class="actions" id="guardActions">
+      <button id="addQuota" data-i18n="guard.add">Add quota</button><button id="pauseGuard" data-i18n="guard.pause">Pause for today</button>
+    </div>
+  </section>
   <div class="overview">
     <section class="hero">
       <div class="hero-top">
-        <div><div class="label" id="chargeTitle">今日预估扣量</div>
-          <div class="big" id="cost">—</div><div class="cap" id="dailyLimit">等待采集</div>
+        <div><div class="label" id="chargeTitle" data-i18n="card.today">Estimated usage today</div>
+          <div class="big" id="cost">—</div><div class="cap" id="dailyLimit" data-i18n="card.wait">Waiting for data</div>
         </div>
-        <button class="ring" id="setLimit" title="设置每日提醒" aria-label="设置每日提醒">
+        <button class="ring" id="setLimit" title="Set a daily limit" data-tip="card.configure" aria-label="Set a daily limit" data-label="card.configure">
           <svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="49"/><circle id="arc" pathLength="100" cx="55" cy="55" r="49" stroke-dasharray="0 100"/></svg>
-          <b id="percent">—</b><small>提醒额度</small>
+          <b id="percent">—</b><small id="ringLabel" data-i18n="card.alert">Alert limit</small>
         </button>
       </div>
-      <div class="sums"><div><div class="label">实测传输</div><strong id="raw">—</strong></div>
-        <div><div class="label" id="monthLabel">本月预估扣量</div><strong id="monthly">—</strong></div>
+      <div class="sums"><div><div class="label" data-i18n="card.measured">Data transferred</div><strong id="raw">—</strong></div>
+        <div><div class="label" id="monthLabel" data-i18n="card.month">Month to date</div><strong id="monthly">—</strong></div>
       </div>
     </section>
     <section class="panel live">
-      <div class="section-head"><h2>GPT 实时速率</h2><span id="connections">等待连接</span></div>
+      <div class="section-head"><h2 data-i18n="card.live">Live GPT traffic</h2><span id="connections" data-i18n="card.waiting">Waiting for connections</span></div>
       <div class="speed">
-        <div><span>↓ 下载</span><strong id="down">—</strong></div>
-        <div><span>↑ 上传</span><strong id="up">—</strong></div>
+        <div><span data-i18n="card.down">↓ Download</span><strong id="down">—</strong></div>
+        <div><span data-i18n="card.up">↑ Upload</span><strong id="up">—</strong></div>
       </div>
-      <div class="trace" id="trace" aria-label="最近六十秒的下载与上传速率">
+      <div class="trace" id="trace" aria-label="Download and upload speeds over the last 60 seconds" data-label="card.plot">
         <svg id="plot" viewBox="0 0 600 88" preserveAspectRatio="none" role="img">
           <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#10ad94" stop-opacity=".22"/><stop offset="100%" stop-color="#10ad94" stop-opacity=".01"/></linearGradient></defs>
           <path class="grid" d="M0 2H600 M0 43H600 M0 85H600"/>
@@ -56,91 +71,117 @@
         </svg>
         <div id="probe" hidden></div><span id="scale"></span>
       </div>
-      <div class="axis"><span>60 秒前</span><span id="currentNode"></span><span>现在</span></div>
+      <div class="axis"><span data-i18n="card.minute">60s ago</span><span id="currentNode"></span><span data-i18n="card.now">Now</span></div>
     </section>
   </div>
   <section class="panel detail">
     <div class="section-head toolrow">
-      <div class="tabs"><button id="nodesTab" class="on">节点明细</button><button id="daysTab">每日记录</button></div>
+      <div class="tabs"><button id="nodesTab" class="on" data-i18n="table.nodes">Nodes</button><button id="daysTab" data-i18n="table.daily">Daily history</button></div>
       <div class="right">
-        <select id="filter" aria-label="流量类型"><option value="all">全部流量</option><option value="gpt">GPT 专用</option><option value="proxy">普通代理</option><option value="direct">直连</option></select>
-        <select id="period" aria-label="记录天数" hidden><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
-        <button id="export" title="导出当前表格 CSV"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出</button>
+        <select id="filter" aria-label="Traffic type" data-label="table.type"><option value="all" data-i18n="table.all">All traffic</option><option value="gpt" data-i18n="type.gpt">GPT</option><option value="proxy" data-i18n="type.proxy">Other proxy</option><option value="direct" data-i18n="type.direct">Direct</option></select>
+        <select id="period" aria-label="History range" data-label="table.range" hidden><option value="7" data-i18n="table.week">Last 7 days</option><option value="30" data-i18n="table.month">Last 30 days</option></select>
+        <button id="export" title="Export this table as CSV" data-tip="table.exportTitle"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span data-i18n="table.export">Export CSV</span></button>
       </div>
     </div>
     <div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
     <div class="meta"><span id="duration"></span><span id="gap"></span></div>
   </section>
   <footer>
-    <span>每 0.5 秒采样 · 关闭网页后继续统计 · 仅本机保存</span>
-    <button id="how">统计说明 <span>?</span></button>
+    <span data-i18n="page.footer">Samples every 0.5 s · Runs in the background · Stored locally</span>
+    <button id="how"><span data-i18n="page.help">How it works</span> <span class="helpIcon">?</span></button>
   </footer>
 </main>
 <dialog id="storage" aria-labelledby="storageTitle">
-  <div class="section-head"><h2 id="storageTitle">数据管理</h2><button class="close square" aria-label="关闭数据管理">×</button></div>
+  <div class="section-head"><h2 id="storageTitle" data-i18n="page.storage">Storage</h2><button class="close square" aria-label="Close storage" data-label="storage.close">×</button></div>
   <div class="disk">
-    <div class="section-head"><span>运行数据库占用</span><strong id="diskTotal">—</strong></div>
+    <div class="section-head"><span data-i18n="storage.size">Database size</span><strong id="diskTotal">—</strong></div>
     <div class="diskBar" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="fileKeys">
-      <span>主库 <b id="diskMain">—</b></span>
-      <span>写入日志 <b id="diskWal">—</b></span>
-      <span>共享内存 <b id="diskShm">—</b></span>
+      <span><span data-i18n="storage.main">Database</span> <b id="diskMain">—</b></span>
+      <span><span data-i18n="storage.wal">Write log</span> <b id="diskWal">—</b></span>
+      <span><span data-i18n="storage.shm">Shared memory</span> <b id="diskShm">—</b></span>
     </div>
-    <p id="diskDates">正在读取用量…</p>
+    <p id="diskDates" data-i18n="storage.loading">Checking storage…</p>
   </div>
   <div id="storageStatus" role="status" hidden></div>
   <fieldset id="storageControls" disabled>
-    <label for="keep">自动清理历史</label>
+    <label for="keep" data-i18n="storage.retention">History retention</label>
     <div class="keepRow"><select id="keep">
-      <option value="7">保留 7 天</option><option value="30">保留 30 天</option>
-      <option value="90" selected>保留 90 天</option><option value="365">保留 365 天</option>
-    </select><button class="primary" id="applyKeep">保存期限</button></div>
+      <option value="7" data-i18n="storage.week">Keep 7 days</option><option value="30" data-i18n="storage.month">Keep 30 days</option>
+      <option value="90" selected data-i18n="storage.quarter">Keep 90 days</option><option value="365" data-i18n="storage.year">Keep 365 days</option>
+    </select><button class="primary" id="applyKeep" data-i18n="storage.apply">Apply</button></div>
     <p id="keepHint"></p>
     <div class="storageRow">
-      <div><h3>本地备份</h3><p id="backups"></p><button id="openBackups" hidden>打开备份文件夹 ↗</button></div>
-      <button id="backup">立即备份</button>
+      <div><h3 data-i18n="storage.backups">Local backups</h3><p id="backups"></p><button id="openBackups" hidden data-i18n="storage.folder">Open backup folder ↗</button></div>
+      <button id="backup" data-i18n="storage.backup">Back up now</button>
     </div>
     <div class="storageRow">
-      <div><h3>压缩数据库</h3><p>整理空闲页和写入日志，保留全部记录。</p></div>
-      <button id="compact">立即压缩</button>
+      <div><h3 data-i18n="storage.compact">Compact database</h3><p data-i18n="storage.compactHelp">Reclaim unused space and keep all records.</p></div>
+      <button id="compact" data-i18n="storage.compactNow">Compact</button>
     </div>
     <div class="storageRow">
-      <div><h3>清空历史</h3><p>删除全部流量统计，保留设置和备份。</p></div>
-      <button class="outlineDanger" id="clear">清空历史</button>
+      <div><h3 data-i18n="storage.clear">Clear history</h3><p data-i18n="storage.clearHelp">Delete usage records and keep settings and backups.</p></div>
+      <button class="outlineDanger" id="clear" data-i18n="storage.clear">Clear history</button>
     </div>
   </fieldset>
 </dialog>
 <dialog id="storageConfirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <h2 id="confirmTitle"></h2><p id="confirmText"></p>
-  <div class="formend"><button class="close" autofocus>取消</button><button class="danger" id="confirmAction">确认清空</button></div>
+  <div class="formend"><button class="close" autofocus data-i18n="button.cancel">Cancel</button><button class="danger" id="confirmAction" data-i18n="button.clear">Clear history</button></div>
 </dialog>
 <dialog id="config">
   <form id="form">
-    <div class="section-head"><h2>提醒与倍率</h2><button type="button" class="close square" aria-label="关闭">×</button></div>
-    <label for="limit">GPT 每日预估扣量提醒（MB）</label>
+    <div class="section-head"><h2 data-i18n="settings.heading">Daily limit and multipliers</h2><button type="button" class="close square" aria-label="Close" data-label="button.close">×</button></div>
+    <label for="limit" data-i18n="settings.limit">Daily GPT quota (MB)</label>
     <input id="limit" type="number" min="0" max="1000000" step="1" required>
-    <p>1 GB = 1000 MB。达到提醒值时尝试发送一次 Windows 通知，不会断开网络。填 0 关闭提醒。</p>
-    <label>节点倍率</label>
-    <p>留空时按节点名称识别，无法识别时按 1 倍估算。手动修改会重新计算历史估值，实测流量不变。</p>
+    <p data-i18n="settings.help">1 GB = 1,000 MB. By default, you get an alert at the limit. Enter 0 to turn alerts off.</p>
+    <div class="guardBox">
+      <label for="enableGuard"><span data-i18n="settings.block">Block GPT at the limit</span> <input type="checkbox" role="switch" id="enableGuard" aria-describedby="guardHint"></label>
+      <p id="guardHint" data-i18n="settings.guardHint">Get an alert at 80%. At 100%, block new and existing connections in the GPT group, including ChatGPT, Codex and API requests. The meter tries to restore your node at midnight.</p>
+      <details id="guide">
+        <summary data-i18n="settings.setup">First use · Set up the routing script</summary>
+        <p data-i18n="settings.install">In Clash Verge, right-click your subscription and open its extension script. Back it up before replacing the previous version. For a custom script, append REJECT to the choices in the GPT 专用 selector.</p>
+        <p data-i18n="settings.select">Use Rule mode. In Proxies → GPT 专用, select a US node. Check that REJECT is available and leave it unselected.</p>
+        <button type="button" id="copyScript" data-i18n="settings.copy">Copy script</button>
+        <a href="/gpt-us.js" target="_blank" rel="noopener" data-i18n="settings.view">View script ↗</a>
+        <p id="copyStatus" role="status" hidden></p>
+      </details>
+      <p id="guardError" role="alert" hidden></p>
+    </div>
+    <label data-i18n="settings.rates">Node multipliers</label>
+    <p data-i18n="settings.rateHelp">Leave a field blank to use the multiplier in the node name or 1× if missing. Edits recalculate past estimates without changing measured bytes.</p>
     <div id="rateList"></div>
-    <div class="formend"><button type="button" class="close">取消</button><button class="primary">保存设置</button></div>
+    <div class="formend"><button type="button" class="close" data-i18n="button.cancel">Cancel</button><button class="primary" id="saveSettings" data-i18n="settings.save">Save settings</button></div>
+  </form>
+</dialog>
+<dialog id="quota" aria-labelledby="quotaTitle">
+  <form id="quotaForm">
+    <div class="section-head"><h2 id="quotaTitle" data-i18n="quota.heading">Add quota for today</h2><button type="button" class="close square" aria-label="Close" data-label="button.close">×</button></div>
+    <p id="quotaInfo"></p>
+    <label for="extraMB" data-i18n="quota.amount">Additional quota (MB)</label>
+    <input id="extraMB" type="number" min="1" max="1000000" step="1" required>
+    <p id="afterExtra"></p>
+    <p id="quotaError" role="alert" hidden></p>
+    <div class="formend"><button type="button" class="close" data-i18n="button.cancel">Cancel</button><button class="primary" id="applyExtra" data-i18n="quota.submit">Add quota</button></div>
   </form>
 </dialog>
 <dialog id="info">
-  <div class="section-head"><h2>统计说明</h2><button class="close square" aria-label="关闭">×</button></div>
-  <h3>这里记录什么</h3>
-  <p>按电脑本地日期汇总从启动起观察到的连接增量。链路含「GPT 专用」的请求单独统计，包含使用该组的 Codex 和 API。即使走同一节点，普通代理也会单独列出。图表始终显示最近 60 秒。</p>
-  <h3>预估扣量怎么算</h3>
-  <p>每个节点的上传加下载，再乘以该节点的倍率。直连按 0 计算。数字采用十进制单位，提醒按当天 GPT 的合计估值触发。服务商的最终扣量可能有差异。</p>
-  <h3>为什么有未归属流量</h3>
-  <p>工具只读本机活动连接。短连接、连接关闭前的最后一段数据或采样时间差会导致偏差。内核总量增量超过已归属流量的部分单独显示，不估算费用。断线、休眠与未运行期间不补记。</p>
-  <h3>如何退出</h3>
-  <p>点击看板右上角的电源按钮或右键托盘图标退出。重新双击 Start.cmd 打开。数据保存在本机 %LOCALAPPDATA%\ClashTools 目录。</p>
-  <h3>历史保留与备份</h3>
-  <p>默认包含今天在内保留 90 天。启动和跨天时自动清理，月度统计只包含保留的记录。备份保存在 %LOCALAPPDATA%\ClashTools\backups，包含节点名、流量和设置，不参与自动清理。恢复前请先退出监控，详见项目 README。</p>
+  <div class="section-head"><h2><span data-i18n="page.help">How it works</span></h2><button class="close square" aria-label="Close" data-label="button.close">×</button></div>
+  <h3 data-i18n="help.record">What gets counted?</h3>
+  <p data-i18n="help.recordBody">The meter tracks increases in connection counters by local day. It counts traffic in the GPT group separately, even when other traffic uses the same node. The live chart always shows the last 60 seconds.</p>
+  <h3 data-i18n="help.estimate">How is quota usage estimated?</h3>
+  <p data-i18n="help.estimateBody">For each node, the meter multiplies uploaded and downloaded bytes by its multiplier. Direct traffic counts as zero. Alerts use the daily GPT total in decimal units. Your provider’s records may differ.</p>
+  <h3 data-i18n="help.gaps">Why is some traffic unattributed?</h3>
+  <p data-i18n="help.gapsBody">Short connections and final bytes can slip between samples. Unattributed traffic is the difference between the core total and the bytes assigned to connections. It is excluded from estimates. Gaps during sleep or downtime cannot be filled.</p>
+  <h3 data-i18n="help.block">How does blocking work?</h3>
+  <p data-i18n="help.blockBody">Blocking is off by default. At the estimated limit, the meter switches the GPT group to REJECT and closes its active connections. Other groups stay online. Keep the meter running with routing rules active. Usage can overshoot the limit. Extra quota and pauses expire at local midnight.</p>
+  <h3 data-i18n="help.quit">How do I stop the meter?</h3>
+  <p data-i18n="help.quitBody">Use the power button or right-click the tray icon to quit. Run Start.cmd to start again. Data stays in %LOCALAPPDATA%\ClashTools.</p>
+  <h3 data-i18n="help.storage">History and backups</h3>
+  <p data-i18n="help.storageBody">By default, the meter keeps 90 days including today. Monthly totals use retained days only. Backups in %LOCALAPPDATA%\ClashTools\backups include usage, names, limits and multipliers. They omit the blocking switch and temporary state. Backups are kept until you remove them. Quit before restoring a backup. See the README for instructions.</p>
 </dialog>
-<dialog id="quit"><h2>退出流量监控？</h2><p>已记录的统计会保留。退出后停止采集和提醒，Clash 会继续正常工作。仅关闭浏览器标签页可以保留后台监控。</p>
-  <div class="formend"><button class="close">取消</button><button id="stop" class="danger">确认退出</button></div>
+<dialog id="quit"><h2 data-i18n="quit.heading">Quit Traffic Meter?</h2><p data-i18n="quit.body">Your history will be saved. Monitoring, alerts and blocking will stop. The meter will try to restore the original node. If it fails, select a node in Clash manually. Close just this tab to keep monitoring.</p>
+  <div class="formend"><button class="close" data-i18n="button.cancel">Cancel</button><button id="stop" class="danger" data-i18n="quit.confirm">Quit</button></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

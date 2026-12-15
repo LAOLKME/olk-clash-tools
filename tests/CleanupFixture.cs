@@ -20,7 +20,7 @@ namespace OlkCleanup
             try
             {
                 var plan = storage.Scan(true, false);
-                if (args[0] == "preview")
+                if (args[0] == "preview" || args[0] == "preview-zh")
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
@@ -29,6 +29,13 @@ namespace OlkCleanup
                         form.ShowInTaskbar = false;
                         form.Opacity = 0;
                         form.Show();
+                        if (args[0] == "preview-zh")
+                        {
+                            foreach (Control control in form.Controls)
+                                if (control is ComboBox) ((ComboBox)control).SelectedIndex = 1;
+                            if (!form.Text.Contains("清理工具")) return 4;
+                        }
+                        else if (!form.Text.Contains("Cleanup")) return 4;
                         using (var picture = new Bitmap(form.Width,form.Height))
                         {
                             form.DrawToBitmap(picture, new Rectangle(Point.Empty,form.Size));

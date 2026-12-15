@@ -1,5 +1,6 @@
 """Count deltas in memory; only local-day aggregates are persisted."""
 from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from contextlib import closing
 import math
@@ -7,6 +8,8 @@ from pathlib import Path
 import re
 import sqlite3
 import tempfile
+
+from .i18n import LANGUAGES, Message
 
 GPT_GROUP = "GPT 专用"
 RATE = re.compile(r"(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*倍率")
@@ -16,13 +19,26 @@ DEFAULT_KEEP = 90
 DIRECT = {"DIRECT", "COMPATIBLE", "REJECT", "REJECT-DROP", "PASS"}
 
 
+@dataclass(frozen=True)
+class Protection:
+    day: str = ""
+    extra: int = 0
+    paused: bool = False
+    warned: bool = False
+    previous: str = ""
+
+    def for_day(self, day):
+        # The restoration record must survive midnight and application restarts.
+        return self if day == self.day else Protection(day=day, previous=self.previous)
+
+
 def multiplier(name, overrides):
     if name in overrides:
-        return overrides[name], "手动"
+        return overrides[name], "manual"
     match = RATE.search(name)
     if match:
-        return float(match[1]), "节点名称"
-    return 1.0, "默认"
+        return float(match[1]), "name"
+    return 1.0, "default"
 
 
 def category(chains):
@@ -93,9 +109,17 @@ class Store:
             );
             CREATE TABLE IF NOT EXISTS rates (node TEXT PRIMARY KEY, rate REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS protection (
+              id INTEGER PRIMARY KEY CHECK(id=1), day TEXT, extra INTEGER,
+              paused INTEGER, warned INTEGER, previous TEXT
+            );
         """)
         prefs = dict(self.db.execute("SELECT key,value FROM prefs"))
         self.limit = prefs.get("limit", DAY_MB)
+        self.language = LANGUAGES[1] if prefs.get("language") == 1 else LANGUAGES[0]
+        self.enabled = prefs.get("guard") == 1 and self.limit > 0
+        row = self.db.execute("SELECT day,extra,paused,warned,previous FROM protection WHERE id=1").fetchone()
+        self.protection = Protection(*row) if row else Protection()
         self.keep = prefs.get("retention", DEFAULT_KEEP)
         if self.keep not in KEEP_DAYS:
             self.keep = DEFAULT_KEEP
@@ -162,6 +186,8 @@ class Store:
         with self.db:
             self.db.execute("DELETE FROM usage")
             self.db.execute("DELETE FROM days")
+            self.db.execute("UPDATE protection SET day='', extra=0, paused=0, warned=0")
+        self.protection = Protection(previous=self.protection.previous)
         self.pending.clear()
         self.coverage.clear()
 
@@ -210,6 +236,10 @@ class Store:
             partial = Path(temp) / filename
             with closing(sqlite3.connect(partial)) as dest:
                 self.db.backup(dest)
+                # An exported database must never claim ownership of a live selection.
+                with dest:
+                    dest.execute("DELETE FROM protection")
+                    dest.execute("DELETE FROM prefs WHERE key='guard'")
                 dest.execute("PRAGMA journal_mode=DELETE")
                 if dest.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                     raise sqlite3.DatabaseError("Backup validation failed")
@@ -224,33 +254,64 @@ class Store:
         after = sum(self.file_sizes().values())
         return dict(before=before, after=after, busy=bool(busy))
 
-    def configure(self, limit, rates):
+    def set_language(self, language):
+        if language not in LANGUAGES:
+            raise ValueError("Unsupported language")
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('language',?)", (LANGUAGES.index(language),))
+        self.language = language
+
+    def configure(self, limit, rates, enabled=None):
         if type(limit) is not int or not 0 <= limit <= 1_000_000:
-            raise ValueError("提醒值必须是 0 至 1000000 之间的整数")
+            raise ValueError("The limit must be an integer from 0 to 1000000")
         if not isinstance(rates, dict) or len(rates) > 2000:
-            raise ValueError("倍率设置无效")
+            raise ValueError("Invalid multiplier settings")
+        if enabled is None:
+            enabled = self.enabled and limit > 0
+        if type(enabled) is not bool or (enabled and limit == 0):
+            raise ValueError("Blocking requires a positive quota")
         for key, rate in rates.items():
             if (not isinstance(key, str) or not 1 <= len(key) <= 512 or
                     type(rate) not in (float, int) or not math.isfinite(rate) or not 0 <= rate <= 1000):
-                raise ValueError("倍率应在 0 到 1000 之间")
+                raise ValueError("Multipliers must be between 0 and 1000")
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('limit',?)", (limit,))
+            self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('guard',?)", (enabled,))
+            if not enabled:
+                self.db.execute("UPDATE protection SET day='', extra=0, paused=0, warned=0")
             self.db.execute("DELETE FROM rates")
             self.db.executemany("INSERT INTO rates VALUES(?,?)", rates.items())
         self.limit, self.rates = limit, dict(rates)
+        self.enabled = enabled
+        if not enabled:
+            self.protection = Protection(previous=self.protection.previous)
 
-    def rows(self, start, end):
+    def guard_update(self, day, **changes):
+        state = replace(self.protection.for_day(day), **changes)
+        if state != self.protection:
+            with self.db:
+                self.db.execute("INSERT OR REPLACE INTO protection VALUES(1,?,?,?,?,?)",
+                                (state.day, state.extra, state.paused, state.warned, state.previous))
+            self.protection = state
+        return state
+
+    def gpt_cost(self, day):
+        return sum(r["cost"] for r in self.rows(day, day, gpt_only=True))
+
+    def rows(self, start, end, *, gpt_only=False):
         values = {}
         sql = "SELECT day,kind,node,up,down FROM usage WHERE day BETWEEN ? AND ?"
+        if gpt_only:
+            sql += " AND kind='gpt'"
         for day, kind, node, up, down in self.db.execute(sql, (start, end)):
             values[day, kind, node] = [up, down]
         for key, pending in self.pending.items():
-            if start <= key[0] <= end:
+            if start <= key[0] <= end and (not gpt_only or key[1] == "gpt"):
                 row = values.setdefault(key, [0, 0])
                 row[0] += pending["up"]
                 row[1] += pending["down"]
         for (day, kind, node), (up, down) in sorted(values.items()):
-            rate, source = (0, "直连") if kind == "direct" else multiplier(node, self.rates)
+            rate, source = (0, "direct") if kind == "direct" else multiplier(node, self.rates)
             yield dict(day=day, kind=kind, node=node, up=up, down=down, rate=rate,
                        source=source, cost=round((up + down) * rate))
 
@@ -260,13 +321,13 @@ class Store:
         row = self.db.execute("SELECT warned FROM days WHERE day=?", (day,)).fetchone()
         if row and row[0]:
             return None
-        charge = sum(r["cost"] for r in self.rows(day, day) if r["kind"] == "gpt")
+        charge = self.gpt_cost(day)
         if charge < self.limit * 1_000_000:
             return None
         self.flush()
         with self.db:
             self.db.execute("UPDATE days SET warned=1 WHERE day=?", (day,))
-        return f"今日 GPT 预估已扣 {charge / 1_000_000:,.1f} MB，已达到 {self.limit:,} MB 提醒值。"
+        return Message("notify.alert", used=f"{charge / 1_000_000:,.1f}", limit=f"{self.limit:,}")
 
     def report(self, selected, period, live):
         end = selected.isoformat()
@@ -306,7 +367,7 @@ class Store:
                 r["active"] = remaining.pop((kind, r["node"]), 0)
                 nodes.append(r)
         for (kind, node), active in remaining.items():
-            rate, source = (0, "直连") if kind == "direct" else multiplier(node, self.rates)
+            rate, source = (0, "direct") if kind == "direct" else multiplier(node, self.rates)
             nodes.append(dict(day=end, kind=kind, node=node, up=0, down=0, cost=0, active=active,
                               rate=rate, source=source))
         for day in days.values():

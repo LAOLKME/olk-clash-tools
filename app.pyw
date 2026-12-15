@@ -42,12 +42,12 @@ def run():
             if not quiet:
                 show()
             return
-        raise RuntimeError(f"本机端口 {PORT} 被占用，未启动监控。")
+        raise RuntimeError(f"Port {PORT} is in use. Traffic Meter could not start.")
     folder = Path(os.environ["LOCALAPPDATA"]) / "ClashTools"
     folder.mkdir(parents=True, exist_ok=True)
     monitor = Monitor(folder / "meter.sqlite3", lambda s: tray.alerts.put(s))
     server.monitor = monitor
-    tray = Tray(WEB / "icon.ico", show, monitor.stop)
+    tray = Tray(WEB / "icon.ico", show, monitor.stop, lambda: monitor.db.language)
     worker = threading.Thread(target=server.serve_forever, name="dashboard", daemon=True)
     worker.start()
     monitor.worker.start()
@@ -58,9 +58,12 @@ def run():
     finally:
         monitor.stop.set()
         server.shutdown()
-        server.server_close()
-        monitor.close()
-        tray.close()
+        try:
+            # Hold the port until restoration and the final SQLite flush finish.
+            monitor.close()
+        finally:
+            server.server_close()
+            tray.close()
 
 
 if __name__ == "__main__":
@@ -69,4 +72,4 @@ if __name__ == "__main__":
     except Exception as error:
         if sys.stderr:
             raise
-        ctypes.windll.user32.MessageBoxW(None, "流量簿启动失败\n" + str(error), "Clash Tools", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, "Traffic Meter could not start\n" + str(error), "Clash Tools", 0x10)

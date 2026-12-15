@@ -41,7 +41,7 @@ namespace OlkCleanup
         internal Storage(string localAppData, string package)
         {
             if (String.IsNullOrWhiteSpace(localAppData) || !Path.IsPathRooted(localAppData))
-                throw new IOException("无法确定当前用户的数据目录。");
+                throw new IOException(Locale.Get("cleanup.profile"));
             Data = Path.GetFullPath(Path.Combine(localAppData, "ClashTools"));
             Package = Path.GetFullPath(package);
         }
@@ -51,7 +51,7 @@ namespace OlkCleanup
         {
             string full = Path.GetFullPath(path);
             if (full.StartsWith(@"\\", StringComparison.Ordinal))
-                throw new IOException("为了保护网络目录，请在本地磁盘上运行。");
+                throw new IOException(Locale.Get("cleanup.network"));
             string root = Path.GetPathRoot(full);
             string cursor = root;
             try
@@ -61,10 +61,10 @@ namespace OlkCleanup
                 {
                     cursor = Path.Combine(cursor, part);
                     if ((File.GetAttributes(cursor) & FileAttributes.ReparsePoint) != 0)
-                        throw new IOException("已停止，路径中包含链接或重解析点。\n" + cursor);
+                        throw new IOException(Locale.Get("cleanup.link") + "\n" + cursor);
                 }
                 bool actual = (File.GetAttributes(full) & FileAttributes.Directory) != 0;
-                if (actual != directory) throw new IOException("文件类型异常，已停止。\n" + full);
+                if (actual != directory) throw new IOException(Locale.Get("cleanup.type") + "\n" + full);
                 return true;
             }
             catch (FileNotFoundException) { return false; }
@@ -148,8 +148,8 @@ namespace OlkCleanup
                 && ExistsSafely(index, false) && File.ReadAllText(index).Contains("clash-tools-local-meter"))
             {
                 Cache(plan, "", "app");
-                Cache(plan, "meter", "__init__|model|pipe|service|tray");
-                Cache(plan, "tests", "__init__|test_meter|test_storage|test_cleanup");
+                Cache(plan, "meter", "__init__|model|pipe|service|tray|guard|i18n");
+                Cache(plan, "tests", "__init__|test_meter|test_storage|test_cleanup|test_guard|test_i18n");
             }
             return plan;
         }
@@ -161,12 +161,12 @@ namespace OlkCleanup
             // An online database can change size and lose its WAL during a graceful exit.
             // New data/backup files must be previewed first.
             if (plan.Files.Any(f => !reviewed.Contains(f.Path)))
-                throw new IOException("预览后新增了文件，请刷新列表并再次确认。");
+                throw new IOException(Locale.Get("cleanup.changed"));
             foreach (Entry item in plan.Files)
             {
                 if (!ExistsSafely(item.Path, false)) continue;
                 if ((File.GetAttributes(item.Path) & FileAttributes.ReadOnly) != 0)
-                    throw new IOException("存在只读文件，请先检查。\n" + item.Path);
+                    throw new IOException(Locale.Get("cleanup.readonly") + "\n" + item.Path);
                 using (File.Open(item.Path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
             }
             foreach (Entry item in plan.Files)

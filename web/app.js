@@ -1,7 +1,23 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const fmt = n => n.toLocaleString("zh-CN", {maximumFractionDigits: 2});
-const labels = {gpt:"GPT 专用", proxy:"普通代理", direct:"直连"};
+let catalogs,language="en",numberFormat;
+const fmt = n => numberFormat.format(n);
+function t(key,values={}){
+  const text=catalogs[language][key]??catalogs.en[key]??key;
+  return text.replace(/\{(\w+)\}/g,(_,name)=>values[name]);
+}
+function applyLanguage(code){
+  language=code==="zh-CN"?code:"en";
+  document.documentElement.lang=language;
+  numberFormat=new Intl.NumberFormat(language,{maximumFractionDigits:2});
+  $("language").value=language;
+  document.querySelectorAll("[data-i18n]").forEach(el=>el.textContent=t(el.dataset.i18n));
+  document.querySelectorAll("[data-label]").forEach(el=>el.setAttribute("aria-label",t(el.dataset.label)));
+  document.querySelectorAll("[data-tip]").forEach(el=>el.title=t(el.dataset.tip));
+  lastTable="";
+  $("probe").hidden=true;
+  $("toast").hidden=true;
+}
 let view, chosen="", mode="nodes", generation=0, toastTimer, running=true;
 let lastTable="", currentRows=[], currentTitles=[], busy=false;
 const unitNames=["B","KB","MB","GB","TB","PB"];
@@ -16,8 +32,9 @@ function metric(id,n,suffix="") {
 }
 function elapsed(s) {
   s=Math.floor(s);
-  if (s<60) return s+" 秒";
-  return (s>=3600?Math.floor(s/3600)+" 小时 ":"")+Math.floor(s/60)%60+" 分钟";
+  if (s<60) return t("time.seconds",{n:s});
+  const hours=s>=3600?t("time.hours",{n:Math.floor(s/3600)})+" ":"";
+  return hours+t("time.minutes",{n:Math.floor(s/60)%60});
 }
 const todayRow=()=>view.days.at(-1);
 const dateOffset = (date, delta) => {
@@ -67,7 +84,7 @@ $("trace").onpointermove=e=>{
   const i=Math.max(0,Math.min(59,Math.round(x*59/rect.width))),p=view.timeline[i];
   const box=$("probe");
   box.hidden=false;
-  box.textContent=(60-i)+" 秒前\n"+(p?"↓ "+bytes(p[1])+"/s   ↑ "+bytes(p[0])+"/s":"未采集");
+  box.textContent=t("time.ago",{n:60-i})+"\n"+(p?"↓ "+bytes(p[1])+"/s   ↑ "+bytes(p[0])+"/s":t("time.missing"));
   box.style.left=Math.max(0,Math.min(x+8,rect.width-box.offsetWidth))+"px";
 };
 $("trace").onpointerleave=()=>$("probe").hidden=true;
@@ -75,31 +92,66 @@ $("trace").onpointerleave=()=>$("probe").hidden=true;
 function render(){
   const v=view,d=todayRow(),today=v.today===d.day;
   $("status").classList.toggle("off",!!v.error);
-  $("status").textContent=v.error?"等待连接":"正在采集";
+  $("status").textContent=t(v.error?"page.waiting":"page.active");
   $("date").max=v.today;
   if(document.activeElement!==$("date"))$("date").value=d.day;
   $("prev").disabled=d.day<="2000-01-01";
   $("next").disabled=today;
   $("today").disabled=today;
-  $("chargeTitle").textContent=(today?"今日":"当日")+"预估扣量";
+  $("chargeTitle").textContent=t(today?"card.today":"card.day");
   const partial=v.retentionStart>d.day.slice(0,7)+"-01";
-  $("monthLabel").textContent=partial?"当月保留记录预估":today?"本月预估扣量":"月初至当日预估";
+  $("monthLabel").textContent=t(partial?"card.partial":today?"card.month":"card.through");
   metric("cost",d.cost);metric("monthly",v.monthCost);
-  $("monthly").title=(partial?"保留期内截至所选日期实测 ":"月初至所选日期实测 ")+bytes(v.monthBytes);
+  $("monthly").title=t(partial?"card.partialTitle":"card.monthTitle",{value:bytes(v.monthBytes)});
   metric("raw",d.gpt);
-  $("raw").title="上传 "+bytes(d.up)+" · 下载 "+bytes(d.down);
+  $("raw").title=t("card.transfer",{up:bytes(d.up),down:bytes(d.down)});
   metric("down",v.downSpeed,"/s");metric("up",v.upSpeed,"/s");
-  const pct=v.limit?d.cost/(v.limit*10000):0;
+  const guard=today&&v.guard?.enabled;
+  const limit=v.limit+(guard?v.guard.extra:0);
+  const pct=limit?d.cost/(limit*10000):0;
   $("arc").setAttribute("stroke-dasharray",Math.min(100,pct)+" 100");
   $("arc").style.stroke=pct>=100?"#ffca75":"#66e5bf";
-  $("percent").textContent=!v.limit?"关":(pct>=1000?"999+":pct>0&&pct<0.1?"<0.1":fmt(Math.floor(pct*10)/10))+"%";
-  $("dailyLimit").textContent=v.limit?"每日提醒 "+bytes(v.limit*1e6):"每日提醒已关闭";
-  $("connections").textContent=v.active+" 条活跃连接";
-  $("currentNode").textContent=v.liveNodes.join(" · ")||(v.error?"未连接":"等待 GPT 流量");
+  $("percent").textContent=!v.limit?t("card.off"):(pct>=1000?"999+":pct>0&&pct<0.1?"<0.1":fmt(Math.floor(pct*10)/10))+"%";
+  const caption=t(guard?"card.quota":v.guard?.enabled?"card.base":"card.alert");
+  $("ringLabel").textContent=caption;
+  $("dailyLimit").textContent=limit?caption+" · "+bytes(limit*1e6)+
+    (guard&&v.guard.extra?" · "+t("card.added",{value:fmt(v.guard.extra)}):""):t("card.noAlerts");
+  $("connections").textContent=t(v.active===1?"card.single":"card.connections",{n:fmt(v.active)});
+  $("currentNode").textContent=v.liveNodes.join(" · ")||(v.error?t("page.offline"):t("card.idle"));
   $("currentNode").title=$("currentNode").textContent;
-  warn(v.error||(pct>=100?(today?"今日":"所选日")+" GPT 预估扣量已达到当前提醒值。此提醒不会断开连接。":""));
+  warn(v.error||(!v.guard?.enabled&&pct>=100?t(today?"card.reached":"card.pastReached"):""));
+  showGuard(v);
   plot(v.timeline);
   renderTable();
+}
+
+function showGuard(v){
+  const g=v.guard;
+  $("protection").hidden=!g||(!g.enabled&&!g.ownsSelection);
+  if($("protection").hidden)return;
+  $("guardActions").hidden=!g.enabled;
+  $("pauseGuard").textContent=g.paused?t("guard.resume"):t("guard.pause");
+  $("addQuota").disabled=g.extra>=1000000;
+  const remaining=(v.limit+g.extra)*1e6-g.used;
+  let title=t("guard.armed"),note=t("guard.left",{value:bytes(Math.max(0,remaining))}),tone="normal";
+  if(v.error||g.state==="checking"){
+    title=t("guard.waiting");
+    note=g.ownsSelection?t("guard.reconnect"):t("guard.retry");
+    tone="caution";
+  }else if(g.state==="error"){
+    title=t("guard.error");note=t("guard.retryError",{reason:g.message});tone="caution";
+  }else if(g.state==="manual"){
+    title=t("guard.manual");note=t("guard.manualNote");tone="caution";
+  }else if(g.state==="blocked"){
+    title=t("guard.blocked");note=t("guard.blockedNote");tone="blocked";
+  }else if(g.paused){
+    title=t("guard.paused");note=t("guard.pausedNote");tone="caution";
+  }else if(remaining<=(v.limit+g.extra)*2e5){
+    title=t("guard.near");tone="caution";
+  }
+  $("protection").dataset.tone=tone;
+  $("guardTitle").textContent=title;
+  if($("guardNote").textContent!==note)$("guardNote").textContent=note;
 }
 
 function renderTable(){
@@ -109,14 +161,15 @@ function renderTable(){
   $("filter").hidden=!nodes;
   $("nodesTab").classList.toggle("on",nodes);
   $("daysTab").classList.toggle("on",!nodes);
-  $("duration").textContent=nodes?"已采集 "+elapsed(d.seconds)+" · 内核总量 "+bytes(d.total):
-    "截至 "+d.day+" · 选择日期查看当天节点明细";
-  $("gap").textContent=nodes?"未归属 "+bytes(d.unassigned)+"（不计入扣量）":"仅统计实际运行时段";
-  currentTitles=nodes?["节点","类型","倍率","上传","下载","实测合计","预估扣量"]:
-    ["日期","采集时长","GPT 实测","GPT 预估扣量","普通代理实测","直连实测","未归属"];
+  $("duration").textContent=nodes?t("table.coverage",{duration:elapsed(d.seconds),total:bytes(d.total)}):
+    t("table.through",{date:d.day});
+  $("gap").textContent=nodes?t("table.gap",{value:bytes(d.unassigned)}):t("table.running");
+  const columns=nodes?["node","kind","rate","up","down","total","cost"]:
+    ["date","duration","gpt","gptCost","other","direct","unassigned"];
+  currentTitles=columns.map(key=>t("table."+key));
   const list=nodes?view.nodes.filter(n=>f==="all"||n.kind===f):view.days.slice().reverse();
   currentRows=list.map(r=>nodes?
-    [r.node,labels[r.kind],r.rate, r.up,r.down,r.up+r.down,r.cost]:
+    [r.node,t("type."+r.kind),r.rate, r.up,r.down,r.up+r.down,r.cost]:
     [r.day,Math.floor(r.seconds),r.gpt,r.cost,r.proxy,r.direct,r.unassigned]);
   $("export").disabled=!list.length;
   const stamp=mode+JSON.stringify(currentRows)+JSON.stringify(list.map(r=>r.source));
@@ -139,13 +192,13 @@ function renderTable(){
       else if(j===1 && nodes){
         const badge=document.createElement("span");badge.className="badge "+r.kind;
         badge.textContent=v;cell.append(badge);
-      }else if(j===1)cell.textContent=v?elapsed(v):"未采集";
+      }else if(j===1)cell.textContent=v?elapsed(v):t("time.missing");
       else if(nodes&&j===2){
         if(r.kind==="direct")cell.textContent="—";
         else{
           const b=document.createElement("button");
-          b.className="rate"; b.textContent=String(v)+"×"+(r.source==="默认"?" *":"");
-          b.title=r.source+" · 点击调整倍率"; b.onclick=()=>settings(r.node);
+          b.className="rate"; b.textContent=String(v)+"×"+(r.source==="default"?" *":"");
+          b.title=t("rate.edit",{source:t("rate."+r.source)}); b.onclick=()=>settings(r.node);
           cell.append(b);
         }
       }else{
@@ -158,7 +211,7 @@ function renderTable(){
   if(!list.length){
     const row=document.createElement("tr"),c=row.insertCell();
     c.colSpan=currentTitles.length; c.className="empty";
-    c.textContent=d.seconds?"所选分类暂无流量":d.day<view.retentionStart?"该日已超出历史保留期":"该日暂无采集记录";
+    c.textContent=d.seconds?t("table.noTraffic"):d.day<view.retentionStart?t("table.expired"):t("table.noData");
     rows.append(row);
   }
   $("columns").replaceChildren(head);
@@ -185,16 +238,21 @@ $("export").onclick=()=>{
     return '"'+s.replaceAll('"','""')+'"';
   }
   const nodes=mode==="nodes";
-  const title=currentTitles.map((name,i)=>i>=(nodes?3:2)?name+" (B)":!nodes&&i===1?name+" (秒)":name);
+  const title=currentTitles.map((name,i)=>i>=(nodes?3:2)?name+" (B)":!nodes&&i===1?name+" ("+t("table.seconds")+")":name);
   const data=[title,...currentRows].map(row=>row.map(csv).join(",")).join("\r\n");
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob(["\ufeff"+data],{type:"text/csv;charset=utf-8"}));
-  a.download="流量簿-"+todayRow().day+(nodes?"-节点":"-每日")+".csv";
+  a.download=t("table.csv")+"-"+todayRow().day+"-"+t(nodes?"table.csvNodes":"table.csvDays")+".csv";
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 function settings(target){
   if(!view)return;
   $("limit").value=view.limit;
+  $("enableGuard").checked=!!view.guard?.enabled;
+  $("enableGuard").disabled=!view.guard;
+  $("guide").open=false;
+  $("copyStatus").hidden=true;
+  updateGuardForm();
   const rateList=$("rateList");rateList.replaceChildren();
   const nodes=new Map(view.nodes.filter(r=>r.kind!=="direct").map(r=>[r.node,r]));
   for(const name of Object.keys(view.rates))if(!nodes.has(name))nodes.set(name,{node:name});
@@ -204,22 +262,40 @@ function settings(target){
     label.className="editRate";label.textContent=name;
     inp.type="number";inp.min="0";inp.max="1000";inp.step="any";
     inp.dataset.node=name;inp.value=view.rates[name]??"";
-    inp.placeholder=r.source==="手动"||!r.source?"自动":r.rate+"×";
+    inp.placeholder=r.source==="manual"||!r.source?t("rate.auto"):r.rate+"×";
     if(target===name)focus=inp;
     label.append(inp);rateList.append(label);
   });
-  if(!nodes.size)rateList.textContent="有代理连接后可调整对应节点倍率。";
+  if(!nodes.size)rateList.textContent=t("rate.wait");
   $("config").showModal();focus.focus();
 }
+function updateGuardForm(){
+  const enabled=$("enableGuard").checked;
+  $("limit").min=enabled?"1":"0";
+  $("guardError").hidden=true;
+  $("saveSettings").textContent=enabled&&!view.guard?.enabled?t("settings.enable"):t("settings.save");
+}
+$("enableGuard").onchange=updateGuardForm;
+$("copyScript").onclick=async()=>{
+  try{
+    const r=await fetch("/gpt-us.js");
+    if(!r.ok)throw Error();
+    await navigator.clipboard.writeText(await r.text());
+    $("copyStatus").textContent=t("settings.copied");
+  }catch{
+    $("copyStatus").textContent=t("settings.copyFailed");
+  }
+  $("copyStatus").hidden=false;
+};
 $("settings").onclick=$("setLimit").onclick=()=>settings();
 $("how").onclick=()=>$("info").showModal();
 $("exit").onclick=()=>$("quit").showModal();
 document.querySelectorAll(".close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 async function post(action,obj){
-  if(!view)throw Error("监控尚未连接");
+  if(!view)throw Error(t("error.notReady"));
   const r=await fetch("/api/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-Meter-Token":view.token},body:JSON.stringify(obj)});
   const data=await r.json();
-  if(!r.ok)throw Error(data.error||"操作失败，请刷新后再试");
+  if(!r.ok)throw Error(data.error||t("error.retry"));
   return data;
 }
 
@@ -233,8 +309,8 @@ function showCutoff(){
   if(!diskInfo)return;
   const choice=diskInfo.options.find(item=>item.keep===Number($("keep").value));
   $("applyKeep").disabled=choice.keep===diskInfo.keep;
-  $("keepHint").textContent="含今天，保留 "+choice.start+" 起的记录。"+
-    (choice.expired?"保存将清理 "+choice.expired+" 天记录。":"启动和跨天时自动清理。");
+  $("keepHint").textContent=t("storage.start",{date:choice.start})+" "+
+    (choice.expired?t("storage.expires",{n:choice.expired}):t("storage.auto"));
 }
 function showDisk(data, reset){
   diskInfo=data;
@@ -245,9 +321,10 @@ function showDisk(data, reset){
     $("disk"+key).title=fmt(sizes[i])+" B";
     document.querySelectorAll(".diskBar i")[i].style.width=(100*sizes[i]/(data.total||1))+"%";
   }
-  $("diskDates").textContent=data.count?"已记录 "+data.count+" 天 · "+data.first+(data.last===data.first?"":" 至 "+data.last):"暂无历史记录";
+  const range=data.last===data.first?data.first:data.first+" – "+data.last;
+  $("diskDates").textContent=data.count?t("storage.days",{n:data.count,range}):t("storage.empty");
   $("backups").textContent=data.backupCount?
-    data.backupCount+" 份备份 · 另占 "+bytes(data.backupBytes):"单独保存用量和设置，不参与自动清理。";
+    t("storage.files",{n:data.backupCount,size:bytes(data.backupBytes)}):t("storage.noFiles");
   $("backups").title=data.latest||"";
   $("openBackups").hidden=!data.backupCount;
   if(reset)$("keep").value=String(data.keep);
@@ -265,7 +342,7 @@ async function loadDisk(reset=false){
   }catch{
     if(request===diskRequest&&$("storage").open){
       $("storageControls").disabled=true;
-      diskMessage("读取失败，请确认已重启新版流量簿。",true);
+      diskMessage(t("storage.loadError"),true);
     }
   }
 }
@@ -287,21 +364,21 @@ async function manage(action, body={}){
   diskRequest++;
   $("storageControls").disabled=true;
   $("storage").querySelector(".close").disabled=true;
-  diskMessage("正在处理…");
+  diskMessage(t("storage.busy"));
   try{
     const result=await post(action,body);
-    if(action==="backup")diskMessage("已验证并保存 "+result.filename);
-    if(action==="folder")diskMessage("已打开本机备份文件夹。");
+    if(action==="backup")diskMessage(t("storage.backedUp",{name:result.filename}));
+    if(action==="folder")diskMessage(t("storage.opened"));
     if(action==="compact"){
       const amount=result.before-result.after;
-      diskMessage(result.busy?"主库已整理。日志正在使用，请稍后再试。":
-        "压缩完成，"+(amount>0?"释放 "+bytes(amount):"没有可释放的空间")+"。");
+      diskMessage(result.busy?t("storage.locked"):
+        amount>0?t("storage.freed",{amount:bytes(amount)}):t("storage.noSpace"));
     }
-    if(action==="retention")diskMessage("已设为保留 "+body.keep+" 天，清理了 "+result.removed+" 天记录。");
-    if(action==="clear")diskMessage("已清空历史。采集继续，新流量将从零开始累计。");
+    if(action==="retention")diskMessage(t("storage.kept",{keep:body.keep,n:result.removed}));
+    if(action==="clear")diskMessage(t("storage.cleared"));
     refresh(true);
   }catch(e){
-    diskMessage(e.message||"操作失败，请重试。",true);
+    diskMessage(e.message||t("error.retry"),true);
   }finally{
     await loadDisk(action==="retention");
     diskBusy=false;
@@ -309,7 +386,7 @@ async function manage(action, body={}){
     $("storage").querySelector(".close").disabled=false;
   }
 }
-function confirmDisk(title,text,label,operation){
+function confirmAction(title,text,label,operation){
   $("confirmTitle").textContent=title;
   $("confirmText").textContent=text;
   $("confirmAction").textContent=label;
@@ -327,31 +404,86 @@ $("keep").onchange=showCutoff;
 $("applyKeep").onclick=()=>{
   const option=diskInfo.options.find(item=>item.keep===Number($("keep").value));
   if(!option.expired)return manage("retention",{keep:option.keep});
-  confirmDisk("缩短历史保留期？","保存后会立即删除 "+option.start+" 之前的 "+option.expired+
-    " 天记录。无法撤销，建议先备份。","确认清理",()=>manage("retention",{keep:option.keep,confirm:true}));
+  confirmAction(t("storage.shorten"),t("storage.shortenHelp",{date:option.start,n:option.expired}),
+    t("storage.remove"),()=>manage("retention",{keep:option.keep,confirm:true}));
 };
 $("backup").onclick=()=>manage("backup");
 $("openBackups").onclick=()=>manage("folder");
 $("compact").onclick=()=>manage("compact");
-$("clear").onclick=()=>confirmDisk("清空全部历史统计？",
-  "包括今天在内的所有节点统计和实时曲线都将清空。倍率、提醒设置、保留期限和已有备份会保留。此操作无法撤销，建议先备份。",
-  "确认清空",()=>manage("clear",{confirm:"CLEAR_HISTORY"}));
-$("form").onsubmit=async e=>{
+$("clear").onclick=()=>confirmAction(t("storage.confirm"),t("storage.confirmHelp"),
+  t("button.clear"),()=>manage("clear",{confirm:"CLEAR_HISTORY"}));
+$("form").onsubmit=e=>{
   e.preventDefault();
   const rates=Object.create(null);
   $("rateList").querySelectorAll("input").forEach(i=>{if(i.value!=="")rates[i.dataset.node]=Number(i.value)});
+  const body={limit:Number($("limit").value),rates,guard:$("enableGuard").checked};
+  if(body.guard&&!view.guard?.enabled){
+    body.confirm="ENABLE_GPT_GUARD";
+    return confirmAction(t("guard.confirm"),t("guard.confirmHelp",{value:fmt(body.limit)}),
+      t("guard.enable"),()=>saveSettings(body));
+  }
+  saveSettings(body);
+};
+async function saveSettings(body){
+  $("saveSettings").disabled=true;
+  $("guardError").hidden=true;
   try{
-    await post("settings",{limit:Number($("limit").value),rates});
-    $("config").close();flash("设置已保存");refresh(true);
-  }catch{window.alert("保存失败，请检查输入值和后台连接。")}
+    await post("settings",body);
+    $("config").close();flash(t("settings.saved"));refresh(true);
+  }catch(e){
+    $("guardError").textContent=t("settings.error",{reason:e.message});
+    $("guardError").hidden=false;
+    if(body.guard)$("guide").open=true;
+    $("guardError").scrollIntoView({block:"nearest"});
+  }finally{$("saveSettings").disabled=false}
+}
+$("pauseGuard").onclick=()=>{
+  const resume=view.guard.paused,day=view.today;
+  confirmAction(resume?t("guard.resumeTitle"):t("guard.pauseTitle"),
+    resume?t("guard.resumeHelp"):t("guard.pauseHelp"),
+    resume?t("guard.resume"):t("guard.pause"),async()=>{
+      try{
+        await post("guard",{action:resume?"resume":"pause",day});
+        refresh(true);
+      }catch(e){flash(e.message)}
+    });
+};
+function quotaPreview(){
+  const g=view.guard,amount=Number($("extraMB").value),limit=view.limit+g.extra;
+  $("quotaInfo").textContent=t("quota.info",{limit:fmt(limit),used:fmt(g.used/1e6)});
+  $("afterExtra").textContent=t("quota.after",{limit:fmt(limit+amount)})+" "+
+    t(g.paused?"quota.paused":(limit+amount)*1e6<=g.used?"quota.low":"quota.restore");
+}
+$("addQuota").onclick=()=>{
+  const g=view.guard;
+  $("quota").dataset.day=view.today;
+  $("quotaError").hidden=true;
+  $("extraMB").max=String(1000000-g.extra);
+  $("extraMB").value=Math.min(1000000-g.extra,Math.max(100,Math.floor(g.used/1e6)-view.limit-g.extra+100));
+  quotaPreview();
+  $("quota").showModal();$("extraMB").select();
+};
+$("extraMB").oninput=quotaPreview;
+$("quotaForm").onsubmit=async e=>{
+  e.preventDefault();
+  $("applyExtra").disabled=true;
+  try{
+    const amount=Number($("extraMB").value);
+    await post("guard",{action:"extra",amount,day:$("quota").dataset.day});
+    $("quota").close();flash(t("quota.added",{amount:fmt(amount)}));refresh(true);
+  }catch(e){
+    $("quotaError").textContent=e.message;
+    $("quotaError").hidden=false;
+  }finally{$("applyExtra").disabled=false}
 };
 $("stop").onclick=async()=>{
   try{
     await post("quit",{});running=false;generation++;
-    $("status").textContent="已退出";$("status").classList.add("off");
-    $("quit").close();warn("流量簿已退出，统计已保存。双击 Start.cmd 可重新启动。");
+    $("protection").hidden=true;
+    $("status").textContent=t("page.stopped");$("status").classList.add("off");
+    $("quit").close();warn(t("page.stoppedNote"));
     document.querySelectorAll("button,select,input").forEach(b=>b.disabled=true);
-  }catch{window.alert("无法连接后台，请检查托盘图标。")}
+  }catch{window.alert(t("page.noTray"))}
 };
 async function refresh(force=false){
   if(!running||(!force&&busy))return;
@@ -363,12 +495,40 @@ async function refresh(force=false){
     if(!response.ok)throw Error();
     const data=await response.json();
     if(id!==generation)return;
-    view=data;render();
+    if(data.language!==language&&!document.querySelector("dialog[open]"))applyLanguage(data.language);
+    view=data;
+    $("language").disabled=false;
+    render();
   }catch{
     if(id!==generation)return;
-    $("status").classList.add("off");$("status").textContent="未连接";
-    warn("本地监控暂不可用，显示的是上次读数。请检查流量簿是否运行。");
+    $("status").classList.add("off");$("status").textContent=t("page.offline");
+    warn(t("page.unreachable"));
   }finally{if(id===generation)busy=false}
 }
-refresh();setInterval(()=>{if(!document.hidden)refresh()},1200);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true)});
+$("language").onchange=async()=>{
+  const code=$("language").value;
+  $("language").disabled=true;
+  try{
+    await post("language",{language:code});
+    await refresh(true);
+  }catch{
+    $("language").value=language;
+    flash(t("page.languageError"));
+  }finally{$("language").disabled=false}
+};
+async function start(){
+  try{
+    const response=await fetch("/api/locales",{signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error();
+    catalogs=await response.json();
+    applyLanguage("en");
+  }catch{
+    warn("Cannot load languages. Restart Traffic Meter and refresh this tab.");
+    setTimeout(start,3000);
+    return;
+  }
+  refresh();
+  setInterval(()=>{if(!document.hidden)refresh()},1200);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true)});
+}
+start();

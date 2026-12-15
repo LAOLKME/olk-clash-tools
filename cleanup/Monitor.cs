@@ -44,7 +44,7 @@ namespace OlkCleanup
             {
                 if (response.StatusCode != HttpStatusCode.OK || response.ContentLength < 0
                     || response.ContentLength > 4 * 1024 * 1024)
-                    throw new IOException("无法确认本地流量簿服务，未清理。");
+                    throw new IOException(Locale.Get("cleanup.unverified"));
                 using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                     return reader.ReadToEnd();
             }
@@ -72,7 +72,7 @@ namespace OlkCleanup
         {
             var held = Reserve();
             if (held != null) return held;
-            const string unknown = "无法确认流量簿的运行状态。请先从托盘退出流量簿，再重试。";
+            string unknown = Locale.Get("cleanup.unknown");
             try
             {
                 if (!Request("/", null).Contains("name=\"application-name\" content=\"clash-tools-local-meter\""))
@@ -94,12 +94,12 @@ namespace OlkCleanup
                 held = Reserve();
                 if (held != null)
                 {
-                    // The server closes just before the last SQLite flush.
+                    // Older releases closed the server before their last SQLite flush.
                     Thread.Sleep(400);
                     return held;
                 }
             }
-            throw new IOException("流量簿尚未完全退出。请稍候再试，未继续清理。");
+            throw new IOException(Locale.Get("cleanup.running"));
         }
     }
 }

@@ -11,11 +11,14 @@ import threading
 import time
 from urllib.parse import urlsplit, parse_qs
 
+from .guard import Guard
+from .i18n import CATALOGS, Message, localize
 from .model import Store, CounterDelta
 from .pipe import Verge, Unavailable
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/gpt-us.js": ("../extensions/gpt-us.js", "text/plain; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
           "/icon.ico": ("icon.ico", "image/x-icon")}
@@ -29,10 +32,11 @@ class Monitor:
         self.db = Store(path)
         self.lock = threading.RLock()
         self.stop = threading.Event()
-        self.notify = notify
+        self.notify = lambda message: notify(localize(message, self.db.language))
         self.reader = reader or Verge()
+        self.guard = Guard(self.db, self.notify)
         self.live = {}
-        self.error = "正在连接 Clash Verge"
+        self.error = Message("error.starting")
         self.last = 0
         self.last_day = None
         self.cleaned_on = None
@@ -46,7 +50,27 @@ class Monitor:
         with self.lock:
             if today != self.cleaned_on:
                 self.db.prune(today)
+                self.guard.reset()
                 self.cleaned_on = today
+
+    def configure(self, obj):
+        with self.lock:
+            if self.stop.is_set():
+                raise ValueError()
+            enabled = obj.get("guard", self.db.enabled)
+            if type(enabled) is not bool or (enabled and not obj["limit"]):
+                raise ValueError()
+            if enabled and not self.db.enabled:
+                if obj.get("confirm") != "ENABLE_GPT_GUARD":
+                    raise ValueError()
+                try:
+                    self.reader.selector()
+                except Unavailable:
+                    raise
+                except Exception as exc:
+                    raise Unavailable(Message("error.check")) from exc
+            self.db.configure(obj["limit"], obj["rates"], enabled)
+            self.guard.reset()
 
     def manage(self, action, obj):
         with self.lock:
@@ -54,7 +78,11 @@ class Monitor:
                 raise ValueError()
             result = {}
             today = date.today()
-            if action == "retention":
+            if action == "language":
+                self.db.set_language(obj["language"])
+            elif action == "guard":
+                self.guard.adjust(today.isoformat(), obj)
+            elif action == "retention":
                 result["removed"] = self.db.prune(today, obj["keep"], confirmed=obj.get("confirm"))
                 self.cleaned_on = today
             elif action == "backup":
@@ -70,6 +98,7 @@ class Monitor:
                 if obj.get("confirm") != "CLEAR_HISTORY":
                     raise ValueError()
                 self.db.clear_history()
+                self.guard.reset()
                 self.history_epoch += 1
                 self.timeline.clear()
                 self.speeds.clear()
@@ -99,7 +128,6 @@ class Monitor:
                         epoch = self.history_epoch
                         continue
                     elapsed, totals, increments, live = tracker.step(snap, now)
-                    del snap
                     day = date.today().isoformat()
                     if day != self.last_day or not elapsed:
                         self.speeds.clear()
@@ -115,10 +143,12 @@ class Monitor:
                         self.timeline[-1][1] += up
                         self.timeline[-1][2] += down
                     self.live, self.error, self.last, self.last_day = live, "", now, day
+                    self.guard.tick(day, self.reader, snap["connections"] or (), now)
+                    del snap
                     if now >= next_flush:
                         self.db.flush()
                         next_flush = now + 10
-                    if now >= next_alert:
+                    if not self.db.enabled and now >= next_alert:
                         warning = self.db.warning(day)
                         next_alert = now + 3
                 if warning:
@@ -130,33 +160,41 @@ class Monitor:
                     if self.stop.is_set():
                         break
                     self.live = {}
+                    self.guard.reset()
                     self.speeds.clear()
                     if isinstance(exc, Unavailable):
-                        self.error = str(exc)
+                        self.error = exc.args[0]
                     elif isinstance(exc, PermissionError):
-                        self.error = "无法读取本机管道，请检查 Clash 是否与工具在同一用户下运行"
+                        self.error = Message("error.permission")
                     elif isinstance(exc, OSError):
-                        self.error = "本机管道暂不可用，正在重连"
+                        self.error = Message("error.pipeLost")
                     else:
-                        self.error = "采集暂时中断，正在重试 · " + type(exc).__name__
+                        self.error = Message("error.sampling", kind=type(exc).__name__)
                     try:
                         self.db.flush()
                     except Exception:
-                        self.error = "无法写入本地统计库，请检查可用磁盘空间"
+                        self.error = Message("error.disk")
             self.stop.wait(max(.05, delay-(time.monotonic()-started)))
 
     def status(self, selected=None, period=7):
         today = date.today()
         selected = selected or today
         if period not in (7, 30) or selected.year < 2000 or selected > today:
-            raise ValueError("日期或范围无效")
+            raise ValueError(Message("error.date"))
         with self.lock:
             error = self.error
             if not error and time.monotonic() - self.last > 6:
-                error = "等待内核响应"
+                error = Message("error.core")
             actual_live = self.live if not error else {}
             live = actual_live if selected == today else {}
             report = self.db.report(selected, period, live)
+            report["guard"] = self.guard.status(today.isoformat())
+            report["language"] = self.db.language
+            report["guard"]["message"] = localize(report["guard"]["message"], self.db.language)
+            error = localize(error, self.db.language)
+            if self.db.enabled:
+                report["guard"]["used"] = (report["days"][-1]["cost"] if selected == today
+                                           else self.db.gpt_cost(today.isoformat()))
             report["retentionStart"] = self.db.cutoff(today, self.db.keep)
             interval = sum(t for t, _, _ in self.speeds) or 1
             epoch = int(time.time())
@@ -173,7 +211,13 @@ class Monitor:
         if self.worker.is_alive():
             self.worker.join(2)
         with self.lock:
-            self.db.close()
+            try:
+                self.guard.restore(self.reader, date.today().isoformat())
+            except Exception:
+                # If the client is offline, retain the recovery record for restart.
+                pass
+            finally:
+                self.db.close()
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -205,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, data, mime="application/json; charset=utf-8"):
+        if code >= 400 and isinstance(data, dict) and "error" in data:
+            data["error"] = localize(data["error"], self.server.monitor.db.language)
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(code)
@@ -229,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():
             return self.send(403, {})
         url = urlsplit(self.path)
+        if url.path == "/api/locales":
+            return self.send(200, CATALOGS)
         if url.path in ASSETS:
             name, mime = ASSETS[url.path]
             return self.send(200, (WEB / name).read_bytes(), mime)
@@ -238,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                     info = self.server.monitor.db.storage(date.today())
                 return self.send(200, info)
             except Exception:
-                return self.send(500, {"error": "无法读取本地数据占用"})
+                return self.send(500, {"error": Message("error.storage")})
         if url.path == "/api/status":
             try:
                 args = parse_qs(url.query)
@@ -247,9 +295,9 @@ class Handler(BaseHTTPRequestHandler):
                 data["token"] = self.server.token
                 return self.send(200, data)
             except (ValueError, OverflowError):
-                return self.send(400, {"error": "日期或范围无效"})
+                return self.send(400, {"error": Message("error.date")})
             except Exception:
-                return self.send(500, {"error": "本地统计不可用"})
+                return self.send(500, {"error": Message("error.stats")})
         return self.send(404, {})
 
     def do_POST(self):
@@ -266,24 +314,26 @@ class Handler(BaseHTTPRequestHandler):
             self.headers.get("X-Meter-Token") != self.server.token or
             self.headers.get_content_type() != "application/json"):
             return self.send(403, {})
-        storage_actions = ("/api/retention", "/api/backup", "/api/folder", "/api/compact", "/api/clear")
-        if self.path not in ("/api/settings", "/api/quit", *storage_actions):
+        actions = ("/api/retention", "/api/backup", "/api/folder", "/api/compact", "/api/clear",
+                   "/api/guard", "/api/language")
+        if self.path not in ("/api/settings", "/api/quit", *actions):
             return self.send(404, {})
         try:
             obj = json.loads(payload)
             if not isinstance(obj, dict):
                 raise ValueError()
-            if self.path in storage_actions:
+            if self.path in actions:
                 result = self.server.monitor.manage(self.path[5:], obj)
                 return self.send(200, result)
             if self.path == "/api/quit":
                 self.send(200, {"ok": True})
                 self.server.monitor.stop.set()
                 return
-            with self.server.monitor.lock:
-                self.server.monitor.db.configure(obj["limit"], obj["rates"])
+            self.server.monitor.configure(obj)
             self.send(200, {"ok": True})
+        except Unavailable as exc:
+            self.send(409, {"error": exc.args[0]})
         except (ValueError, KeyError, TypeError, OverflowError):
-            self.send(400, {"error": "选项无效或需要重新确认，请刷新后再试"})
+            self.send(400, {"error": Message("error.options")})
         except Exception:
-            self.send(500, {"error": "操作失败，请检查本地磁盘空间、权限或数据库占用"})
+            self.send(500, {"error": Message("error.database")})

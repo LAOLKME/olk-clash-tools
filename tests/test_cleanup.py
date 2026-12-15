@@ -29,7 +29,8 @@ class CleanerTest(unittest.TestCase):
         subprocess.run([str(CSC), "/nologo", "/codepage:65001", "/target:exe", "/main:OlkCleanup.Fixture",
                         "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
                         "/reference:System.Web.Extensions.dll", "/out:" + str(cls.exe),
-                        ROOT / "tests/CleanupFixture.cs", ROOT / "cleanup/Program.cs",
+                        "/resource:locales/en.json,en.json", "/resource:locales/zh-CN.json,zh-CN.json",
+                        ROOT / "cleanup/Locale.cs", ROOT / "tests/CleanupFixture.cs", ROOT / "cleanup/Program.cs",
                         ROOT / "cleanup/Storage.cs", ROOT / "cleanup/Monitor.cs"], cwd=ROOT,check=True)
 
     def setUp(self):
@@ -70,6 +71,12 @@ class CleanerTest(unittest.TestCase):
         self.assertFalse(self.cache.exists())
         self.execute()
         self.assertFalse(self.data.exists())
+
+    def test_bilingual_preview_is_read_only(self):
+        for action in ("preview", "preview-zh"):
+            self.execute(action)
+            self.assertTrue((self.root / "preview.png").is_file())
+            self.assertTrue(self.db.is_file() and self.backup.is_file() and self.pyc.is_file())
 
     def test_keep_backups(self):
         self.execute("keep")

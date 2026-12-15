@@ -1,98 +1,55 @@
-# olk-clash-tools · 流量簿
+# olk-clash-tools
 
-独立运行的 Windows 流量监控工具，适用于带本机命名管道的 Clash Verge。已在 Clash Verge for v2free 2.5.25 和 Python 3.15 上验证。仅使用 Python 标准库，无需安装依赖。
+**Traffic Meter for Clash Verge on Windows**
 
-可以查看 GPT 专用、普通代理和直连的实际传输量，按节点倍率估算套餐用量，设置每日提醒，并导出节点或每日统计。看板和数据都保留在本机。
+See which nodes are using your data and how much of your subscription quota they may consume. Traffic Meter runs in the Windows system tray and serves a dashboard on your computer. It works with a running Clash Verge client and leaves its installation and configuration files untouched.
 
-## 获取项目
+[Quick start](#quick-start) · [User guide](docs/guide.md) · [Build and test](CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
-从 GitHub 的 **Code → Download ZIP** 下载并解压，或使用 Git 克隆仓库。
+## Quick start
 
-```powershell
-git clone https://github.com/LAOLKME/olk-clash-tools.git
-cd olk-clash-tools
-```
+1. Start Clash Verge. Traffic Meter requires a single compatible Mihomo core with a local Windows named pipe. The reference client is Clash Verge for v2free 2.5.25.
+2. Extract the portable Windows x64 package or [download the source](https://github.com/LAOLKME/olk-clash-tools/archive/refs/heads/main.zip). The portable package includes Python. The source requires Python 3.11 or later with `pythonw.exe` on your PATH.
+3. Double-click **`Start.cmd`**. The [local dashboard](http://127.0.0.1:18761/) opens in your browser. Wait for **Monitoring**.
+4. Choose **English** or **Simplified Chinese** from the language menu. The dashboard, tray and notifications remember your selection.
 
-项目不含代理服务、订阅链接或节点凭据。使用其他客户端或版本时，需要它提供兼容的命名管道与连接数据。
+Closing the tab keeps monitoring active. Double-click the tray icon to reopen the dashboard. To stop, right-click the icon and choose **Quit monitoring**.
 
-## 启动与退出
+> [!NOTE]
+> The dashboard starts in English. Automatic blocking is **off by default**. The optional [routing script](extensions/gpt-us.js) enables separate GPT accounting. You can monitor other proxy and direct traffic without installing it.
 
-1. 保持 Clash Verge 正常运行，双击项目目录中的 `Start.cmd`。Windows x64 便携包自带 Python 运行时。使用 GitHub 源码包时需要 Python 3.11 或更新版本，且 `pythonw.exe` 在 PATH 中。
-2. 浏览器打开 [本机看板](http://127.0.0.1:18761/)。状态变为「正在采集」后开始记录。如 Clash 尚未启动，工具会等待并重试。
-3. 关闭标签页后仍继续采集。双击任务栏通知区的绿色图标或再次打开 `Start.cmd`，可回到看板。
-4. 右键托盘图标选择「退出监控」，或点击看板右上角电源按钮确认退出。不会退出 Clash。未设置开机自启，重启电脑后需要重新启动流量簿。
+## What you can do
 
-开发时可在项目目录运行 `python app.pyw`，使用 `python app.pyw --background` 可跳过自动打开网页。命令行运行期间需保留该进程。
+| Task | Where to start |
+| --- | --- |
+| Compare data transferred with estimated quota usage | **Nodes** shows uploads, downloads and the multiplier for each route. |
+| Check which days used the most data | **Daily history** shows 7 or 30 days. Select a date to inspect its nodes. |
+| Estimate GPT traffic separately | [Set up the GPT selector](docs/guide.md#route-gpt-traffic) and choose a US node manually. |
+| Set a daily alert or block at the limit | **Settings** lets you adjust the limit and individual multipliers. |
+| Keep or remove local records | **Storage** manages retention, backups, compaction and history. |
+| Export data | **Export CSV** saves the current table with byte counts and localized headers. |
 
-## 独立清理工具
+### Understand the estimate
 
-双击 `Cleanup.exe` 打开清理预览。工具使用 Windows 的 .NET Framework 4.x，无需运行 Python、启动流量簿或获取管理员权限。仅打开窗口或关闭窗口不会删除数据。
+A node with a 2× multiplier that transfers 75 MB up and 425 MB down consumes an estimated **1,000 MB** of quota. The meter samples active connections every 0.5 seconds. It may miss brief connections and final bytes. Your provider determines the actual charge.
 
-1. 核对文件数量、预计大小和路径。如果要保留本地备份，请取消勾选 **同时删除本地备份**。确认前也可以在看板「数据管理」中备份，并将备份复制到其他目录。
-2. 点击 **开始清理**，在第二个对话框确认。工具将请求本机流量簿正常退出，再永久删除下列文件，不经过回收站。
-3. 数据库及其日志位于 `%LOCALAPPDATA%\ClashTools`，包含历史统计、倍率、保留期限和提醒设置。同一 Windows 用户下的多个副本共用这份数据。备份只识别 `backups` 内由流量簿生成的时间戳数据库。
-4. 同目录下的程序可同时清理已知模块的 `__pycache__` 字节码。单独下载清理器时，请把它放在 `Start.cmd` 旁边以覆盖该目录的旧缓存。新版正常启动时已禁用字节码写入。
+### Optional GPT blocking
 
-清理器只删除清理后为空的相关目录。它不会遍历其他解压位置、强行结束 Python 进程、卸载程序或更改 Clash，不处理浏览器记录、系统缓存或用户导出的 CSV。遇到陌生数据库、其他文件、链接、文件占用或无法确认的本机服务时，会保留相关文件或停止并提示。若要移除整个软件，清理完成并关闭清理工具后，可自行删除解压包及其目录。重新启动会创建新数据库。
+The default daily alert is 1,000 MB of estimated GPT usage. If you enable **Block GPT at the limit**, the meter warns at 80% and switches the GPT group to `REJECT` at 100%. It closes existing connections in that group, including routed ChatGPT, Codex and API requests. Other groups can continue using the same node.
 
-### 从源码构建
+Use **Add quota** or **Pause for today** to regain access. The meter tries to restore the original node at local midnight. Keep it running for automatic recovery. Read [limits and recovery](docs/guide.md#limits-and-recovery) before enabling this option.
 
-- 双击 `cleanup\build.cmd` 使用 Windows 自带的 .NET Framework 4 编译器生成根目录中的 `Cleanup.exe`。源码归档不包含预编译的程序。
-- 可用 `python tools/package.py` 生成 x64 便携包。打包脚本只包含明确列出的发布文件，下载并校验 [Python 3.15.3 官方 Windows 嵌入包](https://www.python.org/downloads/release/python-3153/) 的 SHA-256。离线构建时可把已下载的嵌入包路径作为第一个参数传入。Python 运行时按随附的 `runtime/LICENSE.txt` 分发。
+## Privacy and compatibility
 
-## 使用方法
+- The dashboard listens on `127.0.0.1:18761`. All web assets and translations ship with the project.
+- Usage, node names and preferences stay in `%LOCALAPPDATA%\ClashTools`. The meter discards raw snapshots after sampling and keeps connection IDs in memory only. It does not log destination hostnames or IP addresses.
+- Monitoring uses the existing local named pipe. No additional Clash control port, subscription URL or access key is required.
+- The [standalone cleanup utility](docs/guide.md#remove-local-data) removes recognized local data after confirmation. It ships in the portable package and can be [built from source](CONTRIBUTING.md#build-the-windows-tools).
 
-- **GPT 用量总览** 汇总链路包含「GPT 专用」的活动连接增量。使用同一组的 Codex、OpenAI API 等流量也会包含在内。只要保留这个组名，切换节点无需调整流量簿。
-- **每日提醒** 默认在 GPT 预估扣量达到 1000 MB 时发出 Windows 托盘通知，每个本地日期至多一次。通知是否弹出取决于系统通知设置。看板也会显示达标提示。填 0 关闭。提醒不会断网或更换节点。
-- **倍率** 从节点名称中识别，例如 0.5 倍率、2 倍率、10 倍率。名称未标明时以 1 倍估算并显示星号，直连计为 0。点表格内的倍率可手动调整，留空恢复自动识别。修改会按节点名称重新计算全部历史估值。
-- **日期与导出** 选择某天可查看节点明细和当月月初至该日的累计用量。每日记录显示截至所选日的 7 天或 30 天，可点日期查看当日节点。导出按钮生成当前表格的 UTF-8 CSV，传输量和扣量单位为字节。实时速率始终展示当前时段。
+This project is an independent utility. It does not provide proxy nodes, subscriptions or a VPN service.
 
-## 数据管理
+## Contributing
 
-在看板右上角点 **数据管理**（数据库图标）。面板显示主数据库、SQLite 写入日志和共享内存文件的实际大小。备份的占用单独统计。日志会随采集增长并循环利用，压缩后继续写入是正常现象。
+See [CONTRIBUTING.md](CONTRIBUTING.md) for Windows setup, tests, localization and packaging. Remove node names, credentials and personal network information from issue reports.
 
-- **保留期限** 可选 7、30、90、365 天，默认 90 天。以电脑本地日历为准，含今天。启动和跨天时自动清理过期的每日统计、节点用量与当天的提醒记录。保存较短期限时，若有旧记录将被删除，会先提示天数并要求确认。延长保留期无法找回已经删除的记录。月度估值仅汇总保留的记录。
-- **立即备份** 会先保存尚未写入的采样，再生成一个经过完整性检查、可独立使用的 SQLite 文件。无需停止采集。备份位于 `%LOCALAPPDATA%\ClashTools\backups`，包括统计、节点名、提醒和倍率设置。备份不会自动删除，请按需自行保管。
-- **立即压缩** 整理数据库空闲页并尝试回收写入日志。运行时需要一些额外的临时磁盘空间。如有其他程序占用日志，可关闭后重试。
-- **清空历史** 经过第二次确认后清除所有流量记录、当天的提醒触发状态与实时曲线，保留已保存的设置和备份。采集随后从新基线继续，页面上可能立即出现新的流量记录。
-
-### 从备份恢复
-
-1. 退出流量簿，确认托盘图标消失。打开 `%LOCALAPPDATA%\ClashTools`，将现有的 `meter.sqlite3` 和同名的 `-wal`、`-shm` 文件（若存在）一起移到单独的保留目录。
-2. 从 `backups` **复制** 所需备份到 `ClashTools`，将副本命名为 `meter.sqlite3`。不要混用不同时点的日志和数据库。
-3. 启动流量簿。恢复的是备份时的设置和统计，启动时会依照恢复的保留期限清理过期记录。若需要查看更早记录，可用 SQLite 工具只读查看原备份。
-
-## 可选的美国节点分流脚本
-
-`extensions/gpt-us.js` 是独立的 Clash Verge 订阅扩展脚本。流量簿不会安装、执行或写入该脚本。需要使用时，先备份已有扩展内容，再把完整代码粘贴到「订阅 → 右键目标订阅 → 扩展脚本」并保存。在「代理 → GPT 专用」手动选择节点。
-
-脚本在订阅重载时按美国国旗、国家名、地区缩写与常见美国城市名重新筛选。只使用节点名称，无需逐个维护编号或套餐名。可能出现名称误判，无法保证实际出口位置。同名分组已存在或没有匹配项时保留输入配置。节点被改名或下线后，请重新核对所选线路。可选用 Node.js 运行 `node tests/us_nodes.cjs` 验证筛选规则。
-
-## 统计口径
-
-每 0.5 秒通过当前用户可访问的 Windows 命名管道只读请求 [Mihomo 连接快照](https://wiki.metacubex.one/en/api/)，通过连接 ID 计算相邻快照之间的上传和下载增量。第一个快照仅作为基线。采样间隔超过 5 秒、读取失败或内核总量回退时重建基线，避免将未监控时段的流量重复计入。跨午夜的一次增量计入采样结束的日期。
-
-- 预估扣量为每条线路的 **（上传字节 + 下载字节）× 倍率**，按天、节点和类型分别汇总。采用十进制单位，1 MB = 1,000,000 字节。
-- 每个节点可能同时出现在 GPT 专用和普通代理中。两行各自统计对应请求，归属以实际链路为准。按当前客户端格式取链路第一项作为出口节点。
-- 采样之间结束的短连接和最后一段数据可能漏计。内核总增量超出可归属增量的部分标为「未归属」，包含代理或直连，不分摊给任何节点，也不计入扣量。采样时间差也可能造成小幅偏差。
-- 工具只记录采集期间的增量。停机、休眠、首次启动之前的流量无法回填。计费以服务商账单为准。
-
-## 本地数据与边界
-
-- 通过现有的 `verge-mihomo-*` 本机命名管道发送 `GET /connections`。不需要订阅地址或控制密钥，不打开 Clash 控制端口，不读取或改写 Clash 文件，不发送切换节点、重载配置或断开连接的请求。
-- 看板仅监听 `127.0.0.1:18761`，前端资源随项目提供。校验 Host、Origin 和写入请求令牌，不提供远程访问。与其他本机工具一样，同机进程可以访问这个本地服务。
-- SQLite 数据位于 `%LOCALAPPDATA%\ClashTools\meter.sqlite3`，包含每日汇总、节点名称、倍率和提醒设置。连接 ID 仅用于内存比对。不保存访问域名、IP、进程、订阅凭据或原始连接快照。
-- 每约 10 秒写入并在正常退出时保存余量。异常终止可能损失最后一小段记录。备份时可直接使用「数据管理」的在线备份功能。代码和统计文件分开存放。
-
-## 排查与开发
-
-- 看板打不开时先双击 `Start.cmd`，确认 Python 可用、端口 18761 未被其他程序占用。出现「等待 Clash Verge 启动」时请确认客户端在同一台电脑运行，且只有一个符合条件的内核。工具不会在无法读取管道时尝试修改 Clash。
-- GPT 显示 0 时，在 Clash 的「连接」页按 `chatgpt.com` 筛选，核对链路中存在「GPT 专用」，再产生新请求。改用其他分组名称的项目可修改 `meter/model.py` 中的 `GPT_GROUP` 后重启流量簿。
-- 在项目根目录运行 `python -m unittest discover -v`。测试使用内存或临时数据库、模拟连接快照与单独的本机随机端口，不会修改日常统计。
-- `meter/pipe.py` 负责 Windows 管道读取，`meter/model.py` 负责计量和 SQLite，`meter/service.py` 负责采样和本机服务，`meter/tray.py` 负责托盘，`web/` 包含看板。
-
-## 开源许可
-
-Copyright © 2026 LAOLKME
-
-本项目按 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）发布，不提供任何担保。提交问题或截图时，请隐去订阅链接、节点凭据和个人网络信息。
+Copyright © 2026 LAOLKME. Distributed under the [GNU General Public License v3.0 only](LICENSE).

@@ -13,12 +13,13 @@ URL = "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip"
 DIGEST = "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50"
 FILES = (
     "LICENSE", "README.md", "Start.cmd", "app.pyw", "Cleanup.exe",
-    "cleanup/build.cmd", "cleanup/Monitor.cs", "cleanup/Storage.cs", "cleanup/Program.cs",
+    "CONTRIBUTING.md", "docs/guide.md", "locales/en.json", "locales/zh-CN.json", "meter/i18n.py",
+    "cleanup/build.cmd", "cleanup/Locale.cs", "cleanup/Monitor.cs", "cleanup/Storage.cs", "cleanup/Program.cs",
     "extensions/gpt-us.js", "meter/__init__.py", "meter/model.py", "meter/pipe.py",
-    "meter/service.py", "meter/tray.py", "web/index.html", "web/icon.ico",
+    "meter/service.py", "meter/guard.py", "meter/tray.py", "web/index.html", "web/icon.ico",
     "web/style.css", "web/app.js", "tools/package.py",
-    "tests/__init__.py", "tests/test_meter.py", "tests/test_storage.py",
-    "tests/test_cleanup.py", "tests/CleanupFixture.cs", "tests/us_nodes.cjs",
+    "tests/__init__.py", "tests/test_meter.py", "tests/test_storage.py", "tests/test_i18n.py",
+    "tests/test_cleanup.py", "tests/test_guard.py", "tests/CleanupFixture.cs", "tests/us_nodes.cjs",
 )
 
 

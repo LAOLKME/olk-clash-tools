@@ -3,6 +3,8 @@ import ctypes as C
 from ctypes import wintypes as W
 import queue
 
+from .i18n import translate
+
 user = C.WinDLL("user32", use_last_error=True)
 shell = C.WinDLL("shell32", use_last_error=True)
 kernel = C.WinDLL("kernel32", use_last_error=True)
@@ -47,7 +49,9 @@ destroy_icon = fn(user,"DestroyIcon",W.BOOL,W.HICON)
 
 
 class Tray:
-    def __init__(self, icon_path, show, stop):
+    def __init__(self, icon_path, show, stop, language):
+        self.language = language
+        self.locale = language()
         self.show, self.stop = show, stop
         self.alerts = queue.SimpleQueue()
         self.recreate = user.RegisterWindowMessageW("TaskbarCreated")
@@ -58,14 +62,14 @@ class Tray:
         self.cls.proc = self.proc
         if not register(C.byref(self.cls)):
             raise C.WinError(C.get_last_error())
-        self.window = create(0,self.cls.name,"流量簿",0,0,0,0,0,None,None,self.cls.instance,None)
+        self.window = create(0,self.cls.name,"Traffic Meter",0,0,0,0,0,None,None,self.cls.instance,None)
         if not self.window:
             raise C.WinError(C.get_last_error())
         self.data = IconData()
         n = self.data
         n.size, n.window, n.id, n.message = C.sizeof(n), self.window, 1, MSG_TRAY
         n.icon = load(None, str(icon_path), 1, 32, 32, 0x10)
-        n.tip = "流量簿 · 双击打开，右键退出"
+        n.tip = translate(self.locale, "tray.tip")
         self.add()
 
     def add(self):
@@ -78,8 +82,8 @@ class Tray:
                 self.show()
             if l == 0x205:
                 menu = newmenu()
-                append(menu, 0, 1, "打开流量簿")
-                append(menu, 0, 2, "退出监控")
+                append(menu, 0, 1, translate(self.locale, "tray.open"))
+                append(menu, 0, 2, translate(self.locale, "tray.quit"))
                 p = W.POINT()
                 user.GetCursorPos(C.byref(p))
                 activate(hwnd)
@@ -101,13 +105,18 @@ class Tray:
     def run(self):
         msg = W.MSG()
         while not self.stop.wait(.15):
+            if self.locale != self.language():
+                self.locale = self.language()
+                self.data.tip = translate(self.locale, "tray.tip")
+                self.data.flags = 4
+                notify(1, C.byref(self.data))
             while user.PeekMessageW(C.byref(msg), None, 0, 0, 1):
                 user.TranslateMessage(C.byref(msg))
                 user.DispatchMessageW(C.byref(msg))
             if not self.alerts.empty():
                 self.data.flags = 0x10
                 self.data.info = self.alerts.get()[:255]
-                self.data.title = "流量簿 · GPT 用量提醒"
+                self.data.title = translate(self.locale, "tray.title")
                 self.data.infoFlags = 2
                 notify(1,C.byref(self.data))
 

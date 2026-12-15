@@ -8,13 +8,13 @@ function main(config, profileName) {
     if (groups[i].name === group) return config;
   }
 
-  // 每次重载订阅时重新识别地区。节点编号、套餐、协议和倍率均不影响入选。
+  // Match regions on every refresh, regardless of plan, protocol, number or multiplier.
   function isUS(name) {
     var s = name.replace(/[！-～]/g, function (ch) {
       return String.fromCharCode(ch.charCodeAt(0) - 65248);
     }).replace(/[\u200b-\u200d\ufeff]/g, "").toUpperCase();
     if (/🇺🇸/.test(s)) return true;
-    // 明确标有其他国家或地区旗帜时，不用城市名推断。
+    // An explicit non-US flag takes precedence over city names.
     if (/\ud83c[\udde6-\uddff]\ud83c[\udde6-\uddff]/.test(s)) return false;
     if (/美[国國]|(^|[^南北欧歐拉])美(?:[东東西南北区區线線服]|[节節][点點]|[-_ ]*\d)/.test(s)) return true;
     if (/(^|[^A-Z])(?:U[. -]?S(?:[. -]?A)?|UNITED[\s_-]*STATES)(?=$|[^A-Z])/.test(s)) return true;
@@ -31,19 +31,21 @@ function main(config, profileName) {
     candidates.push({name: name, rate: match ? Number(match[1]) : Infinity, order: j});
   }
 
-  // 有倍率的从低到高，同倍率及未标倍率的保留订阅原顺序。
+  // Sort by multiplier. Keep the provider's order for ties and unlabeled nodes.
   candidates.sort(function (a, b) {
     return a.rate === b.rate ? a.order - b.order : a.rate - b.rate;
   });
   for (var k = 0; k < candidates.length; k++) {
     if (choices.indexOf(candidates[k].name) < 0) choices.push(candidates[k].name);
   }
-  // 若未来订阅没有匹配项，沿用订阅原规则，避免生成空组。
+  // Leave the original rules intact if no US node matches.
   if (!choices.length) return config;
+  // Keep REJECT last so it never becomes the initial selection.
+  choices.push("REJECT");
   groups.push({name: group, type: "select", proxies: choices});
   config["proxy-groups"] = groups;
 
-  // 保留原有的 GPT 域名范围和 v2 首条 UDP 443 限制。
+  // Preserve the provider's leading UDP 443 restriction.
   var domains = [
     "chatgpt.com", "openai.com", "oaistatic.com",
     "oaiusercontent.com", "oaistatsig.com"
