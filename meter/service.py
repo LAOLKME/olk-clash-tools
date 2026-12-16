@@ -17,11 +17,12 @@ from .model import GUARD_MODES, Store, CounterDelta
 from .pipe import Verge, Unavailable
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+ICON = WEB / "traffic-meter.ico"
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/gpt-us.js": ("../extensions/gpt-us.js", "text/plain; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
-          "/icon.ico": ("icon.ico", "image/x-icon")}
+          "/icon.ico": (ICON.name, "image/x-icon")}
 HOST = "127.0.0.1"
 PORT = 18761
 SAMPLE = 0.5

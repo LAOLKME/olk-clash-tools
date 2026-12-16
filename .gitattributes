@@ -1,3 +1,4 @@
+# Keep source files portable and Windows launchers compatible with cmd.exe.
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.ico binary

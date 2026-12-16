@@ -10,7 +10,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from meter.model import Store
+from meter.model import GPT_GROUP, Store
 from meter.service import LocalServer, Monitor
 
 KEY = ("gpt", "Test 2倍率")
@@ -159,7 +159,7 @@ class StorageTest(unittest.TestCase):
                     m.stop.set()
                     amount=201
                 return dict(uploadTotal=amount,downloadTotal=0,
-                            connections=[dict(id="one",chains=[KEY[1],"GPT 专用"],upload=amount,download=0)])
+                            connections=[dict(id="one",chains=[KEY[1], GPT_GROUP],upload=amount,download=0)])
         m.reader=Reader()
         with patch("meter.service.SAMPLE",.05):
             m.worker.start()

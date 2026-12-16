@@ -18,6 +18,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LocaleTests(unittest.TestCase):
+    def test_english_documentation_and_interface(self):
+        # Provider labels belong in matching rules and fixtures, outside English copy.
+        han = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+        for key, value in CATALOGS["en"].items():
+            self.assertNotRegex(value, han, key)
+        for pattern in ("*.md", "docs/**/*.md", "web/*.html", "web/*.js",
+                        "cleanup/*.cs", "Start.cmd", "app.pyw"):
+            for path in ROOT.glob(pattern):
+                self.assertNotRegex(path.read_text(encoding="utf8"), han, str(path))
+        self.assertEqual(CATALOGS["en"]["page.chinese"], "Chinese")
+        self.assertIn("简体中文", CATALOGS["zh-CN"]["page.chinese"])
+
     def test_catalog_keys_and_placeholders(self):
         en, zh = CATALOGS["en"], CATALOGS["zh-CN"]
         self.assertEqual(en.keys(), zh.keys())

@@ -45,7 +45,7 @@ For UI changes, check English and Simplified Chinese at desktop and narrow width
 
 Use a descriptive key in [en.json](locales/en.json) and [zh-CN.json](locales/zh-CN.json). Both entries must have the same named placeholders. Keep complete sentences together so translators can change word order.
 
-Use `data-i18n` for plain text, `data-label` for accessible names and `data-tip` for titles. Keep the HTML fallback in English. Use `t()` for dynamic dashboard strings and `Message` for backend messages that may outlive a language change. The cleanup build embeds both catalogs so the executable can run independently.
+Use `data-i18n` for plain text, `data-label` for accessible names and `data-tip` for titles. Keep the HTML fallback, English catalog and documentation in English. Refer to the GPT group and the primary proxy group by their roles in English copy. Preserve exact subscription labels in routing logic and compatibility tests. Use `t()` for dynamic dashboard strings and `Message` for backend messages that may outlive a language change. The cleanup build embeds both catalogs so the executable can run independently.
 
 ## Build the Windows tools
 

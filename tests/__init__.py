@@ -1,1 +1,1 @@
-"""Tests run against local fixtures and isolated databases."""
+"""Offline tests for Traffic Meter, its routing rules and the standalone cleanup utility."""

@@ -1,1 +1,1 @@
-"""Local, read-only Clash connection metering."""
+"""Local traffic metering and optional GPT quota controls for Clash Verge."""

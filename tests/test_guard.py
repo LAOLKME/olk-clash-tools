@@ -19,10 +19,10 @@ from meter.service import LocalServer, Monitor
 NOW = date.today()
 DAY = NOW.isoformat()
 NEXT = (NOW + timedelta(days=1)).isoformat()
-NODE = "测试 美国 2倍率"
-NEW = "测试 美国 新线路"
+NODE = "US test 2倍率"
+NEW = "US secondary"
 GPT = dict(id="aec50001-0000-4000-8000-000000000001", chains=[NODE, GPT_GROUP], upload=0, download=0)
-OTHER = dict(id="aec50002-0000-4000-8000-000000000002", chains=[NODE, "普通代理"])
+OTHER = dict(id="aec50002-0000-4000-8000-000000000002", chains=[NODE, "Primary"])
 ENABLE = dict(limit=10, rates={}, guard=True, confirm="ENABLE_GPT_GUARD")
 FOLLOW = dict(limit=10, rates={}, guard=True, mode="follow", confirm="ENABLE_GPT_FOLLOW")
 PRIMARY = "🔰节点选择"
@@ -232,7 +232,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(len(self.events), 1)
         self.assertIn("80%", self.events[0])
         self.assertFalse(self.fake.writes)
-        state = self.tick(1, connections=[GPT, OTHER, dict(id="c", chains=["GPT 专用 2"])])
+        state = self.tick(1, connections=[GPT, OTHER, dict(id="c", chains=[GPT_GROUP + " 2"])])
         self.assertEqual(state, "blocked")
         self.tick()
         self.assertEqual(self.fake.writes, ["REJECT", GPT["id"]])

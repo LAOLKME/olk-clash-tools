@@ -75,7 +75,7 @@ namespace OlkCleanup
             TextAt("cleanup.help", 27, 53, 520, 42, 9f, Muted, false);
             language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList,
                 Bounds = new Rectangle(413, 23, 127, 32), AccessibleName = "Language" };
-            language.Items.AddRange(new object[] { "English", "简体中文" });
+            language.Items.AddRange(new object[] { "English", Locale.Get("page.chinese") });
             language.SelectedIndex = 0;
             Controls.Add(language);
             var band = new Panel { Bounds = new Rectangle(27, 99, 514, 65), BackColor = Color.FromArgb(231, 246, 241) };
@@ -108,6 +108,9 @@ namespace OlkCleanup
             remove.Click += delegate { Confirm(); };
             language.SelectedIndexChanged += delegate {
                 Locale.Select(language.SelectedIndex == 1 ? "zh-CN" : "en");
+                var chinese = Locale.Get("page.chinese");
+                if ((string)language.Items[1] != chinese) language.Items[1] = chinese;
+                language.AccessibleName = Locale.Get("page.language");
                 Text = Locale.Get("cleanup.title");
                 foreach (var label in labels) label.Key.Text = Locale.Get(label.Value);
                 Preview();

@@ -11,7 +11,7 @@ See which nodes are using your data and how much of your subscription quota they
 1. Start Clash Verge. Traffic Meter requires a single compatible Mihomo core with a local Windows named pipe. The reference client is Clash Verge for v2free 2.5.25.
 2. Extract the portable Windows x64 package or [download the source](https://github.com/LAOLKME/olk-clash-tools/archive/refs/heads/main.zip). The portable package includes Python. The source requires Python 3.11 or later with `pythonw.exe` on your PATH.
 3. Double-click **`Start.cmd`**. The [local dashboard](http://127.0.0.1:18761/) opens in your browser. Wait for **Monitoring**.
-4. Choose **English** or **Simplified Chinese** from the language menu. The dashboard, tray and notifications remember your selection.
+4. Choose **English** or **Chinese** in the language menu. The dashboard, tray and notifications remember your selection.
 
 Closing the tab keeps monitoring active. Double-click the tray icon to reopen the dashboard. To stop, right-click the icon and choose **Quit monitoring**.
 
@@ -40,7 +40,7 @@ Open **Settings → At the daily limit**. The default limit is 1,000 MB of estim
 | Action | What happens at the limit |
 | --- | --- |
 | **Alert only** (default) | Shows a notification and keeps your routing unchanged. |
-| **Auto-switch** | New GPT connections follow the current selection in the primary proxy group (`🔰节点选择`). Existing connections stay open and usage continues. The route can be outside the US. |
+| **Auto-switch** | New GPT connections follow the current selection in your primary proxy group. Existing connections stay open and usage continues. The route can be outside the US. |
 | **Block GPT** | Selects `REJECT` and closes existing GPT connections, including routed ChatGPT, Codex and API requests. |
 
 Auto-switch and Block GPT require confirmation. Both warn at 80% and change only the GPT selector. Use **Add quota** or **Pause for today** to release the action. Keep the meter running so it can try to restore the original selection at local midnight. See [limits and recovery](docs/guide.md#limits-and-recovery).

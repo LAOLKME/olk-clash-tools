@@ -1,12 +1,17 @@
+# Python environments and caches
 __pycache__/
 *.py[cod]
 .venv/
-*.sqlite*
-*.log
+
+# Local builds and development files
 work/
 .vscode/
 dist/
 build/
+
+# Private settings, provider profiles and traffic data
+*.sqlite*
+*.log
 .env
 .env.*
 *.db
@@ -20,5 +25,7 @@ build/
 /clash-verge.yaml
 /profiles.yaml
 /verge.yaml
+
+# Generated Windows distribution files
 /Cleanup.exe
 /runtime/

@@ -13,7 +13,7 @@ import threading
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from meter.service import HOST, PORT, WEB, Monitor, LocalServer
+from meter.service import HOST, PORT, ICON, Monitor, LocalServer
 
 
 def show():
@@ -47,7 +47,7 @@ def run():
     folder.mkdir(parents=True, exist_ok=True)
     monitor = Monitor(folder / "meter.sqlite3", lambda s: tray.alerts.put(s))
     server.monitor = monitor
-    tray = Tray(WEB / "icon.ico", show, monitor.stop, lambda: monitor.db.language)
+    tray = Tray(ICON, show, monitor.stop, lambda: monitor.db.language)
     worker = threading.Thread(target=server.serve_forever, name="dashboard", daemon=True)
     worker.start()
     monitor.worker.start()

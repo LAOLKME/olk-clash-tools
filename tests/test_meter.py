@@ -7,7 +7,7 @@ import tempfile
 import threading
 import unittest
 
-from meter.model import CounterDelta, Store, category, multiplier
+from meter.model import GPT_GROUP, CounterDelta, Store, category, multiplier
 from meter.pipe import parse, Unavailable, REQUEST
 from meter.service import LocalServer, Monitor
 
@@ -27,11 +27,11 @@ def sample(up, down, *connections):
 class CountTest(unittest.TestCase):
     def test_first_snapshot_and_counters(self):
         counter = CounterDelta()
-        chain = [NODE, "GPT 专用"]
+        chain = [NODE, GPT_GROUP]
         a = sample(50, 150, ("a", 32, 120, chain))
         self.assertEqual(counter.step(a, 1)[2], {})
         self.assertEqual(counter.step(a, 2)[2], {})
-        b = sample(80, 170, ("a", 42, 131, chain), ("b", 10, 2, [NODE,"普通"]))
+        b = sample(80, 170, ("a", 42, 131, chain), ("b", 10, 2, [NODE,"Primary"]))
         elapsed, total, delta, live = counter.step(b, 2.5)
         self.assertEqual((elapsed, total), (0.5, (30, 20)))
         self.assertEqual(delta, {GPT:[10, 11], OTHER:[10, 2]})
@@ -58,11 +58,11 @@ class CountTest(unittest.TestCase):
 
     def test_identification(self):
         self.assertEqual(multiplier("0.5倍率",{}),(0.5,"name"))
-        self.assertEqual(multiplier("1.1倍率-新加坡",{})[0],1.1)
+        self.assertEqual(multiplier("1.1倍率-Singapore",{})[0],1.1)
         self.assertEqual(multiplier(NODE,{NODE:3})[0],3)
-        self.assertEqual(multiplier("普通线路",{}),(1,"default"))
-        self.assertEqual(category(["DIRECT","🎯不用代理"]),("direct","DIRECT"))
-        self.assertEqual(category([NODE,"普通","GPT 专用"]),GPT)
+        self.assertEqual(multiplier("Standard",{}),(1,"default"))
+        self.assertEqual(category(["DIRECT","Direct"]),("direct","DIRECT"))
+        self.assertEqual(category([NODE,"Primary",GPT_GROUP]),GPT)
         self.assertIsNone(category([]))
 
 
