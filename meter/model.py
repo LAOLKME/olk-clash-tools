@@ -12,6 +12,8 @@ import tempfile
 from .i18n import LANGUAGES, Message
 
 GPT_GROUP = "GPT 专用"
+# Keep 0 and 1 compatible with the original reminder / blocking preference.
+GUARD_MODES = ("alert", "block", "follow")
 RATE = re.compile(r"(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*倍率")
 DAY_MB = 1000  # decimal MB of estimated GPT quota
 KEEP_DAYS = (7, 30, 90, 365)
@@ -26,10 +28,11 @@ class Protection:
     paused: bool = False
     warned: bool = False
     previous: str = ""
+    target: str = ""
 
     def for_day(self, day):
         # The restoration record must survive midnight and application restarts.
-        return self if day == self.day else Protection(day=day, previous=self.previous)
+        return self if day == self.day else Protection(day=day, previous=self.previous, target=self.target)
 
 
 def multiplier(name, overrides):
@@ -111,14 +114,20 @@ class Store:
             CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS protection (
               id INTEGER PRIMARY KEY CHECK(id=1), day TEXT, extra INTEGER,
-              paused INTEGER, warned INTEGER, previous TEXT
+              paused INTEGER, warned INTEGER, previous TEXT, target TEXT NOT NULL DEFAULT ''
             );
         """)
         prefs = dict(self.db.execute("SELECT key,value FROM prefs"))
         self.limit = prefs.get("limit", DAY_MB)
         self.language = LANGUAGES[1] if prefs.get("language") == 1 else LANGUAGES[0]
-        self.enabled = prefs.get("guard") == 1 and self.limit > 0
-        row = self.db.execute("SELECT day,extra,paused,warned,previous FROM protection WHERE id=1").fetchone()
+        mode = prefs.get("guard", 0)
+        valid_mode = type(mode) is int and mode in range(len(GUARD_MODES))
+        self.mode = GUARD_MODES[mode] if self.limit > 0 and valid_mode else "alert"
+        if "target" not in {col[1] for col in self.db.execute("PRAGMA table_info(protection)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE protection ADD COLUMN target TEXT NOT NULL DEFAULT ''")
+                self.db.execute("UPDATE protection SET target='REJECT' WHERE previous<>''")
+        row = self.db.execute("SELECT day,extra,paused,warned,previous,target FROM protection WHERE id=1").fetchone()
         self.protection = Protection(*row) if row else Protection()
         self.keep = prefs.get("retention", DEFAULT_KEEP)
         if self.keep not in KEEP_DAYS:
@@ -187,7 +196,7 @@ class Store:
             self.db.execute("DELETE FROM usage")
             self.db.execute("DELETE FROM days")
             self.db.execute("UPDATE protection SET day='', extra=0, paused=0, warned=0")
-        self.protection = Protection(previous=self.protection.previous)
+        self.protection = Protection(previous=self.protection.previous, target=self.protection.target)
         self.pending.clear()
         self.coverage.clear()
 
@@ -261,37 +270,45 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('language',?)", (LANGUAGES.index(language),))
         self.language = language
 
-    def configure(self, limit, rates, enabled=None):
+    @property
+    def enabled(self):
+        return self.mode != "alert"
+
+    def configure(self, limit, rates, enabled=None, *, mode=None):
         if type(limit) is not int or not 0 <= limit <= 1_000_000:
             raise ValueError("The limit must be an integer from 0 to 1000000")
         if not isinstance(rates, dict) or len(rates) > 2000:
             raise ValueError("Invalid multiplier settings")
-        if enabled is None:
-            enabled = self.enabled and limit > 0
-        if type(enabled) is not bool or (enabled and limit == 0):
-            raise ValueError("Blocking requires a positive quota")
+        if mode is None:
+            if enabled is None:
+                enabled = self.enabled and limit > 0
+            mode = (self.mode if self.enabled else "block") if enabled else "alert"
+        if mode not in GUARD_MODES or (mode != "alert" and not limit):
+            raise ValueError("A quota action requires a positive limit")
+        if enabled is not None and (type(enabled) is not bool or enabled != (mode != "alert")):
+            raise ValueError("Inconsistent quota action")
         for key, rate in rates.items():
             if (not isinstance(key, str) or not 1 <= len(key) <= 512 or
                     type(rate) not in (float, int) or not math.isfinite(rate) or not 0 <= rate <= 1000):
                 raise ValueError("Multipliers must be between 0 and 1000")
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('limit',?)", (limit,))
-            self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('guard',?)", (enabled,))
-            if not enabled:
+            self.db.execute("INSERT OR REPLACE INTO prefs VALUES ('guard',?)", (GUARD_MODES.index(mode),))
+            if mode == "alert":
                 self.db.execute("UPDATE protection SET day='', extra=0, paused=0, warned=0")
             self.db.execute("DELETE FROM rates")
             self.db.executemany("INSERT INTO rates VALUES(?,?)", rates.items())
         self.limit, self.rates = limit, dict(rates)
-        self.enabled = enabled
-        if not enabled:
-            self.protection = Protection(previous=self.protection.previous)
+        self.mode = mode
+        if not self.enabled:
+            self.protection = Protection(previous=self.protection.previous, target=self.protection.target)
 
     def guard_update(self, day, **changes):
         state = replace(self.protection.for_day(day), **changes)
         if state != self.protection:
             with self.db:
-                self.db.execute("INSERT OR REPLACE INTO protection VALUES(1,?,?,?,?,?)",
-                                (state.day, state.extra, state.paused, state.warned, state.previous))
+                self.db.execute("INSERT OR REPLACE INTO protection VALUES(1,?,?,?,?,?,?)",
+                                (state.day, state.extra, state.paused, state.warned, state.previous, state.target))
             self.protection = state
         return state
 

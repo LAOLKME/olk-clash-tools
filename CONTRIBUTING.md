@@ -23,7 +23,7 @@ node tests/us_nodes.cjs
 git diff --check
 ```
 
-Tests use synthetic connections, temporary databases and isolated loopback ports. The cleanup suite requires the Windows .NET Framework 4 compiler. Never aim cleanup tests at a real profile or exercise blocking on a live subscription.
+Tests use synthetic connections, temporary databases and isolated loopback ports. The cleanup suite requires the Windows .NET Framework 4 compiler. Never aim cleanup tests at a real profile or test auto-switching or blocking on a live subscription.
 
 For UI changes, check English and Simplified Chinese at desktop and narrow widths. Verify keyboard navigation, labels, dialogs, CSV headers, errors and the saved language after a restart. Avoid using real traffic or subscription data in examples.
 
@@ -67,6 +67,6 @@ Update the packaging allowlist whenever a required file is added. Extract the re
 ## Before opening a pull request
 
 - Describe the change, its user impact and how you tested it.
-- Keep blocking opt-in and scoped to the GPT selector. Keep the dashboard on loopback.
+- Require opt-in for auto-switching and blocking. Limit changes to the GPT selector. Keep the dashboard on loopback.
 - Exclude credentials, profile files, private node names, local databases and exported usage records.
 - Use synthetic data in screenshots and bug reports. Include reproducible steps and the relevant client and runtime versions.

@@ -133,7 +133,8 @@ function showGuard(v){
   $("pauseGuard").textContent=g.paused?t("guard.resume"):t("guard.pause");
   $("addQuota").disabled=g.extra>=1000000;
   const remaining=(v.limit+g.extra)*1e6-g.used;
-  let title=t("guard.armed"),note=t("guard.left",{value:bytes(Math.max(0,remaining))}),tone="normal";
+  const follow=g.mode==="follow";
+  let title=t(follow?"guard.followArmed":"guard.armed"),note=t("guard.left",{value:bytes(Math.max(0,remaining))}),tone="normal";
   if(v.error||g.state==="checking"){
     title=t("guard.waiting");
     note=g.ownsSelection?t("guard.reconnect"):t("guard.retry");
@@ -142,12 +143,14 @@ function showGuard(v){
     title=t("guard.error");note=t("guard.retryError",{reason:g.message});tone="caution";
   }else if(g.state==="manual"){
     title=t("guard.manual");note=t("guard.manualNote");tone="caution";
+  }else if(g.state==="following"){
+    title=t("guard.following");note=t("guard.followNote",{node:g.followNode});
   }else if(g.state==="blocked"){
     title=t("guard.blocked");note=t("guard.blockedNote");tone="blocked";
   }else if(g.paused){
     title=t("guard.paused");note=t("guard.pausedNote");tone="caution";
   }else if(remaining<=(v.limit+g.extra)*2e5){
-    title=t("guard.near");tone="caution";
+    title=t(follow?"guard.followNear":"guard.near");tone="caution";
   }
   $("protection").dataset.tone=tone;
   $("guardTitle").textContent=title;
@@ -245,13 +248,15 @@ $("export").onclick=()=>{
   a.download=t("table.csv")+"-"+todayRow().day+"-"+t(nodes?"table.csvNodes":"table.csvDays")+".csv";
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
+function savedMode(){
+  return view.guard?.mode||(view.guard?.enabled?"block":"alert");
+}
 function settings(target){
   if(!view)return;
   $("limit").value=view.limit;
-  $("enableGuard").checked=!!view.guard?.enabled;
-  $("enableGuard").disabled=!view.guard;
-  $("guide").open=false;
-  $("copyStatus").hidden=true;
+  $("form").elements.namedItem("guardMode").value=savedMode();
+  $("guardMode").disabled=!view.guard;
+  loadRoutingScript();
   updateGuardForm();
   const rateList=$("rateList");rateList.replaceChildren();
   const nodes=new Map(view.nodes.filter(r=>r.kind!=="direct").map(r=>[r.node,r]));
@@ -270,23 +275,68 @@ function settings(target){
   $("config").showModal();focus.focus();
 }
 function updateGuardForm(){
-  const enabled=$("enableGuard").checked;
-  $("limit").min=enabled?"1":"0";
+  const mode=$("form").elements.namedItem("guardMode").value;
+  $("limit").min=mode==="alert"?"0":"1";
+  $("guardHint").textContent=t(mode==="follow"?"settings.followHint":mode==="block"?"settings.guardHint":"settings.alertHint");
   $("guardError").hidden=true;
-  $("saveSettings").textContent=enabled&&!view.guard?.enabled?t("settings.enable"):t("settings.save");
+  $("saveSettings").textContent=mode!=="alert"&&mode!==savedMode()?t("settings.enable"):t("settings.save");
 }
-$("enableGuard").onchange=updateGuardForm;
-$("copyScript").onclick=async()=>{
-  try{
-    const r=await fetch("/gpt-us.js");
-    if(!r.ok)throw Error();
-    await navigator.clipboard.writeText(await r.text());
-    $("copyStatus").textContent=t("settings.copied");
-  }catch{
-    $("copyStatus").textContent=t("settings.copyFailed");
-  }
+$("guardMode").onchange=updateGuardForm;
+let scriptRequest=0;
+function showScript(visible){
+  $("scriptText").hidden=!visible;
+  $("toggleScript").setAttribute("aria-expanded",String(visible));
+  $("toggleScript").textContent=t(visible?"settings.hide":"settings.view");
+}
+function scriptStatus(key,failed=false){
+  $("copyStatus").textContent=t(key);
+  $("copyStatus").classList.toggle("failed",failed);
   $("copyStatus").hidden=false;
+}
+async function loadRoutingScript(){
+  // Load before the click so clipboard access stays inside the user gesture.
+  const request=++scriptRequest;
+  $("copyStatus").hidden=true;
+  $("copyScript").disabled=$("toggleScript").disabled=true;
+  $("scriptText").value="";
+  showScript(false);
+  try{
+    const r=await fetch("/gpt-us.js",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+    if(!r.ok)throw Error();
+    const source=await r.text();
+    if(request!==scriptRequest)return;
+    if(!source.trim())throw Error();
+    $("scriptText").value=source;
+    $("copyScript").disabled=$("toggleScript").disabled=false;
+  }catch{
+    if(request===scriptRequest)scriptStatus("settings.loadFailed",true);
+  }
+}
+$("toggleScript").onclick=()=>{
+  $("copyStatus").hidden=true;
+  showScript($("scriptText").hidden);
 };
+$("copyScript").onclick=async()=>{
+  const request=scriptRequest;
+  const field=$("scriptText");
+  if(!field.value)return;
+  try{
+    await navigator.clipboard.writeText(field.value);
+    if(request===scriptRequest)scriptStatus("settings.copied");
+  }catch{
+    if(request!==scriptRequest||!$("config").open)return;
+    showScript(true);
+    field.focus();
+    field.select();
+    scriptStatus("settings.copyFailed",true);
+  }
+};
+function openQuotaSettings(){
+  if(!view||location.hash!=="#quota-settings"||document.querySelector("dialog[open]"))return;
+  history.replaceState(null,"",location.pathname+location.search);
+  settings();
+}
+window.addEventListener("hashchange",openQuotaSettings);
 $("settings").onclick=$("setLimit").onclick=()=>settings();
 $("how").onclick=()=>$("info").showModal();
 $("exit").onclick=()=>$("quit").showModal();
@@ -416,10 +466,13 @@ $("form").onsubmit=e=>{
   e.preventDefault();
   const rates=Object.create(null);
   $("rateList").querySelectorAll("input").forEach(i=>{if(i.value!=="")rates[i.dataset.node]=Number(i.value)});
-  const body={limit:Number($("limit").value),rates,guard:$("enableGuard").checked};
-  if(body.guard&&!view.guard?.enabled){
-    body.confirm="ENABLE_GPT_GUARD";
-    return confirmAction(t("guard.confirm"),t("guard.confirmHelp",{value:fmt(body.limit)}),
+  const mode=$("form").elements.namedItem("guardMode").value;
+  const body={limit:Number($("limit").value),rates,mode,guard:mode!=="alert"};
+  if(body.guard&&mode!==savedMode()){
+    const follow=mode==="follow";
+    body.confirm=follow?"ENABLE_GPT_FOLLOW":"ENABLE_GPT_GUARD";
+    return confirmAction(t(follow?"guard.confirmFollow":"guard.confirm"),
+      t(follow?"guard.confirmFollowHelp":"guard.confirmHelp",{value:fmt(body.limit)}),
       t("guard.enable"),()=>saveSettings(body));
   }
   saveSettings(body);
@@ -433,14 +486,13 @@ async function saveSettings(body){
   }catch(e){
     $("guardError").textContent=t("settings.error",{reason:e.message});
     $("guardError").hidden=false;
-    if(body.guard)$("guide").open=true;
     $("guardError").scrollIntoView({block:"nearest"});
   }finally{$("saveSettings").disabled=false}
 }
 $("pauseGuard").onclick=()=>{
   const resume=view.guard.paused,day=view.today;
   confirmAction(resume?t("guard.resumeTitle"):t("guard.pauseTitle"),
-    resume?t("guard.resumeHelp"):t("guard.pauseHelp"),
+    resume?t(view.guard.mode==="follow"?"guard.resumeFollowHelp":"guard.resumeHelp"):t("guard.pauseHelp"),
     resume?t("guard.resume"):t("guard.pause"),async()=>{
       try{
         await post("guard",{action:resume?"resume":"pause",day});
@@ -499,6 +551,7 @@ async function refresh(force=false){
     view=data;
     $("language").disabled=false;
     render();
+    openQuotaSettings();
   }catch{
     if(id!==generation)return;
     $("status").classList.add("off");$("status").textContent=t("page.offline");

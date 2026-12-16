@@ -40,6 +40,20 @@ function main(config, profileName) {
   }
   // Leave the original rules intact if no US node matches.
   if (!choices.length) return config;
+  // Link a unique primary selector so it can route GPT traffic at the limit.
+  // Never make it the first choice or create a reference back to this group.
+  var primary = [];
+  for (var g = 0; g < groups.length; g++) {
+    var candidate = groups[g];
+    if (candidate.type === "select" &&
+        /^[^A-Za-z0-9\u3400-\u9fff]*(?:节点选择|節點選擇)\s*$/.test(candidate.name || "")) {
+      primary.push(candidate.name);
+    }
+  }
+  var referenced = groups.some(function (entry) {
+    return (entry.proxies || []).indexOf(group) !== -1;
+  });
+  if (primary.length === 1 && !referenced && choices.indexOf(primary[0]) < 0) choices.push(primary[0]);
   // Keep REJECT last so it never becomes the initial selection.
   choices.push("REJECT");
   groups.push({name: group, type: "select", proxies: choices});

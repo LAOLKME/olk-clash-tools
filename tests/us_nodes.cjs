@@ -31,4 +31,17 @@ assert.equal(main(v)['proxy-groups'].length,2);
 assert.equal(g.proxies.filter(x=>x==='REJECT').length,1);
 assert.deepEqual(main(base(nonUS)),base(nonUS));
 assert.deepEqual([...main(base(['美东-新编号-99']))['proxy-groups'][1].proxies],['美东-新编号-99','REJECT']);
-console.log('US group selection, rename, fallback and order tests passed.');
+const primary = {name:'🔰节点选择',type:'select',proxies:['Tokyo','US01']};
+function grouped(...groups) {
+  const c=base(['Tokyo','US01']);
+  c['proxy-groups']=groups;
+  return main(c)['proxy-groups'].at(-1).proxies;
+}
+assert.deepEqual([...grouped(primary)],['US01',primary.name,'REJECT']);
+assert.deepEqual(primary.proxies,['Tokyo','US01']);
+assert.deepEqual([...grouped({...primary,name:'🚀 節點選擇'})],['US01','🚀 節點選擇','REJECT']);
+for(const groups of [[primary,{...primary,name:'节点选择'}],[{...primary,type:'url-test'}],
+                     [{...primary,proxies:['GPT 专用']}],[primary,{name:'Nested',proxies:['GPT 专用']}]]){
+  assert.deepEqual([...grouped(...groups)],['US01','REJECT']);
+}
+console.log('US filtering, primary selector linking, rename, fallback and order tests passed.');

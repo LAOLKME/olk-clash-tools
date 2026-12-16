@@ -9,13 +9,14 @@ import time
 from urllib.parse import quote
 
 from .i18n import Message
-from .model import GPT_GROUP
+from .model import DIRECT, GPT_GROUP
 
 ROOT = "\\\\.\\pipe\\"
 NAME = re.compile(r"verge-mihomo-[a-zA-Z0-9._-]{1,180}")
 MAX_BODY = 32 * 1024 * 1024
 REQUEST = b"GET /connections HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
 GROUP_PATH = b"/proxies/" + quote(GPT_GROUP, safe="").encode("ascii")
+PRIMARY_LABEL = re.compile(r"[\W_]*(?:节点选择|節點選擇)\s*")
 CONNECTION_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
@@ -147,7 +148,7 @@ class Verge:
             source = ControlReader(stream) if isinstance(stream, io.FileIO) else stream
             return response_body(source, write=method != b"GET")
 
-    def selector(self, *, require_rule=True):
+    def selector(self, *, require_rule=True, require_reject=True):
         if self._only_pipe() != self.name:
             raise Unavailable(Message("error.reconnect"))
         if require_rule and str(self._request(b"GET", b"/configs").get("mode")).lower() != "rule":
@@ -161,9 +162,31 @@ class Verge:
                 or not isinstance(choices, list) or not isinstance(current, str)
                 or not current or current not in choices or not all(isinstance(s, str) for s in choices)):
             raise Unavailable(Message("error.selector"))
-        if require_rule and "REJECT" not in choices:
+        if require_rule and require_reject and "REJECT" not in choices:
             raise Unavailable(Message("error.reject"))
         return current, choices
+
+    def follow_choice(self, choices):
+        # Use the selector itself when linked by the extension. Without that
+        # link we can mirror its current node only if it is a GPT member.
+        linked = [s for s in choices if PRIMARY_LABEL.fullmatch(s)]
+        if len(linked) > 1:
+            raise Unavailable(Message("error.primary"))
+        name = linked[0] if linked else "🔰节点选择"
+        try:
+            group = self._request(b"GET", b"/proxies/" + quote(name, safe="").encode("ascii"))
+        except Unavailable as exc:
+            raise Unavailable(Message("error.primary")) from exc
+        active = group.get("now")
+        members = group.get("all")
+        if (group.get("type") != "Selector" or group.get("name") != name
+                or not isinstance(members, list) or not isinstance(active, str)
+                or not active.strip() or active not in members or GPT_GROUP in members
+                or active == name or active.strip().upper() in DIRECT):
+            raise Unavailable(Message("error.primary"))
+        if not linked and active not in choices:
+            raise Unavailable(Message("error.unlinked"))
+        return (name if linked else active), active
 
     def select_gpt(self, choice):
         body = json.dumps({"name": choice}, ensure_ascii=False).encode("utf-8")

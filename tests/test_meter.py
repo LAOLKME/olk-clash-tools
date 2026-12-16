@@ -174,6 +174,10 @@ class LocalApiTest(unittest.TestCase):
     def test_settings_and_assets(self):
         for path in ["/","/app.js","/style.css","/icon.ico"]:
             self.assertEqual(self.call("GET",path)[0],200)
+        code, script = self.call("GET", "/gpt-us.js")
+        self.assertEqual(code, 200)
+        self.assertEqual(script,(Path(__file__).resolve().parents[1] / "extensions/gpt-us.js").read_bytes())
+        self.assertIn(b'choices.push("REJECT")',script)
         s=self.server
         data=json.loads(self.call("GET","/api/status?period=30")[1])
         self.assertEqual(len(data["days"]),30)

@@ -5,10 +5,12 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote
 
 from meter.model import GPT_GROUP, Store
 from meter.pipe import ControlReader, GROUP_PATH, REQUEST, Unavailable, Verge
@@ -22,21 +24,31 @@ NEW = "测试 美国 新线路"
 GPT = dict(id="aec50001-0000-4000-8000-000000000001", chains=[NODE, GPT_GROUP], upload=0, download=0)
 OTHER = dict(id="aec50002-0000-4000-8000-000000000002", chains=[NODE, "普通代理"])
 ENABLE = dict(limit=10, rates={}, guard=True, confirm="ENABLE_GPT_GUARD")
+FOLLOW = dict(limit=10, rates={}, guard=True, mode="follow", confirm="ENABLE_GPT_FOLLOW")
+PRIMARY = "🔰节点选择"
 
 
 class Fake:
+    follow_choice = Verge.follow_choice
+
     def __init__(self):
         self.current = NODE
+        self.primary = NEW
         self.choices = [NODE, NEW, "REJECT"]
         self.writes = []
         self.checks = 0
         self.offline = self.ignore = False
 
-    def selector(self, *, require_rule=True):
+    def _request(self, method, path):
+        if method != b"GET" or path != b"/proxies/" + quote(PRIMARY, safe="").encode():
+            raise AssertionError("Unexpected primary selector access")
+        return dict(type="Selector", name=PRIMARY, now=self.primary, all=[NODE, NEW, self.primary])
+
+    def selector(self, *, require_rule=True, require_reject=True):
         self.checks += 1
         if self.offline:
             raise OSError()
-        if require_rule and "REJECT" not in self.choices:
+        if require_rule and require_reject and "REJECT" not in self.choices:
             raise Unavailable("Missing REJECT")
         return self.current, self.choices
 
@@ -73,6 +85,7 @@ class GuardTests(unittest.TestCase):
         self.monitor.manage("guard", dict(action=action, day=DAY, **fields))
 
     def test_default_and_existing_profile_passive(self):
+        self.assertEqual(self.db.mode, "alert")
         self.assertFalse(self.db.enabled)
         self.monitor.configure(dict(limit=1, rates={}))
         self.assertEqual(self.tick(9_000_000, connections=[GPT]), "off")
@@ -80,6 +93,123 @@ class GuardTests(unittest.TestCase):
         self.assertEqual((self.fake.checks, self.fake.writes), (0, []))
         with self.assertRaises(ValueError):
             self.action("pause")
+
+    def test_follow_requires_its_own_consent_and_valid_selector(self):
+        for opts in (dict(confirm=None), dict(confirm=ENABLE["confirm"]), dict(guard=False),
+                     dict(limit=0), dict(mode="automatic"), dict(mode=None)):
+            with self.assertRaises(ValueError):
+                self.monitor.configure(FOLLOW | opts)
+        for primary in ("DIRECT", "REJECT", "", GPT_GROUP, PRIMARY, "Unavailable"):
+            self.fake.primary = primary
+            with self.assertRaises(Unavailable):
+                self.monitor.configure(FOLLOW)
+        self.assertEqual(self.db.mode, "alert")
+        self.assertFalse(self.fake.writes)
+
+    def test_follow_mirrors_actual_selection_without_disconnects_then_restores(self):
+        cheap = "US 0.5倍率"
+        self.fake.choices = [cheap, NODE, NEW]
+        self.monitor.configure(FOLLOW)
+        self.assertEqual(self.tick(4_000_000), "armed")
+        self.assertIn("80%", self.events[-1])
+        self.assertFalse(self.fake.writes)
+        self.assertEqual(self.tick(1_000_000, connections=[GPT, OTHER]), "following")
+        self.assertEqual(self.fake.writes, [NEW])
+        self.assertEqual(self.monitor.status()["guard"]["followNode"], NEW)
+        self.fake.primary = cheap
+        self.clock += 5
+        self.assertEqual(self.tick(connections=[GPT]), "following")
+        self.assertEqual(self.fake.writes, [NEW, cheap])
+        self.assertEqual(self.tick(day=NEXT), "armed")
+        self.assertEqual(self.fake.writes, [NEW, cheap, NODE])
+        self.assertEqual(self.fake.primary, cheap)
+        self.assertFalse(self.db.protection.target)
+
+    def test_follow_primary_link_handles_changes_without_writing_primary(self):
+        self.fake.choices.insert(-1, PRIMARY)
+        self.fake.primary = "Tokyo"
+        self.monitor.configure(FOLLOW)
+        self.assertEqual(self.tick(5_000_000, connections=[GPT]), "following")
+        self.fake.primary = "London"
+        self.clock += 6
+        self.assertEqual(self.tick(connections=[GPT]), "following")
+        self.assertEqual(self.monitor.status()["guard"]["followNode"], "London")
+        self.assertEqual(self.fake.writes, [PRIMARY])
+        self.action("extra", amount=1)
+        self.assertEqual(self.tick(), "armed")
+        self.assertEqual(self.fake.writes, [PRIMARY, NODE])
+        self.assertEqual(self.fake.primary, "London")
+
+    def test_follow_missing_target_does_not_block_or_guess(self):
+        self.monitor.configure(FOLLOW)
+        self.fake.primary = "Tokyo"
+        self.assertEqual(self.tick(5_000_000, connections=[GPT]), "error")
+        self.assertIn("Copy full script", self.monitor.guard.message)
+        self.assertFalse(self.fake.writes)
+        self.fake.primary = NEW
+        self.clock += 4
+        self.fake.ignore = True
+        self.assertEqual(self.tick(connections=[GPT]), "error")
+        self.assertEqual(self.fake.writes, [NEW])
+        self.assertFalse(self.db.protection.previous)
+
+    def test_follow_preserves_manual_selection_and_manual_reject(self):
+        self.monitor.configure(FOLLOW)
+        self.fake.current = "REJECT"
+        self.assertEqual(self.tick(5_000_000, connections=[GPT]), "manual")
+        self.assertFalse(self.fake.writes)
+        self.fake.current = NODE
+        self.assertEqual(self.tick(), "following")
+        self.fake.current = NODE
+        self.clock += 6
+        self.assertEqual(self.tick(), "paused")
+        self.assertEqual(self.tick(day=NEXT), "armed")
+        self.assertEqual(self.fake.writes, [NEW])
+
+    def test_follow_restart_action_change_and_pause(self):
+        self.monitor.configure(FOLLOW)
+        self.tick(5_000_000)
+        self.fake.offline = True
+        self.monitor.close()
+        self.fake.offline = False
+        self.monitor = Monitor(self.path, self.events.append, self.fake)
+        self.db = self.monitor.db
+        self.assertEqual(self.db.mode, "follow")
+        self.assertEqual(self.tick(), "following")
+        self.assertEqual(self.fake.writes, [NEW])
+        self.action("pause")
+        self.assertEqual(self.tick(), "paused")
+        self.assertEqual(self.fake.current, NODE)
+        self.action("resume")
+        self.assertEqual(self.tick(), "following")
+        with self.assertRaises(ValueError):
+            self.monitor.configure(ENABLE | dict(mode="block", confirm=None))
+        self.monitor.configure(ENABLE | dict(mode="block"))
+        self.assertEqual(self.tick(), "blocked")
+        self.monitor.configure(FOLLOW)
+        self.assertEqual(self.tick(), "following")
+        self.monitor.configure(dict(limit=10, rates={}, mode="alert"))
+        self.assertEqual(self.tick(), "off")
+        self.assertEqual(self.fake.current, NODE)
+
+    def test_upgrade_preserves_pending_block_restoration(self):
+        self.monitor.configure(ENABLE)
+        self.monitor.close()
+        conn = sqlite3.connect(self.path)
+        try:
+            with conn:
+                conn.execute("DROP TABLE protection")
+                conn.execute("CREATE TABLE protection(id INTEGER PRIMARY KEY,day,extra,paused,warned,previous)")
+                conn.execute("INSERT INTO protection VALUES(1,?,0,0,0,?)", (DAY, NODE))
+        finally:
+            conn.close()
+        self.fake.current = "REJECT"
+        self.monitor = Monitor(self.path, self.events.append, self.fake)
+        self.db = self.monitor.db
+        self.assertEqual(self.db.mode, "block")
+        self.assertEqual(self.db.protection.target, "REJECT")
+        self.assertEqual(self.tick(day=NEXT), "armed")
+        self.assertEqual(self.fake.current, NODE)
 
     def test_opt_in_requires_confirmation_and_compatible_group(self):
         for opts in (dict(confirm=None), dict(guard=1), dict(limit=0), dict(guard="false")):
@@ -291,6 +421,9 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(post("settings", ENABLE), 409)
             self.fake.choices.append("REJECT")
             self.assertEqual(post("settings", ENABLE), 200)
+            self.assertEqual(post("settings", FOLLOW | dict(confirm=None)), 400)
+            self.assertEqual(post("settings", FOLLOW), 200)
+            self.assertEqual(self.monitor.status()["guard"]["mode"], "follow")
             self.assertEqual(post("guard", {"action":"pause", "day":DAY}, "invalid"), 403)
             self.assertEqual(post("guard", {"action":"pause", "day":DAY}), 200)
             self.assertEqual(post("guard", {"action":"select", "name":"DIRECT", "day":DAY}), 400)

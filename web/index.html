@@ -134,18 +134,30 @@
     <div class="section-head"><h2 data-i18n="settings.heading">Daily limit and multipliers</h2><button type="button" class="close square" aria-label="Close" data-label="button.close">×</button></div>
     <label for="limit" data-i18n="settings.limit">Daily GPT quota (MB)</label>
     <input id="limit" type="number" min="0" max="1000000" step="1" required>
-    <p data-i18n="settings.help">1 GB = 1,000 MB. By default, you get an alert at the limit. Enter 0 to turn alerts off.</p>
+    <p data-i18n="settings.help">1 GB = 1,000 MB. Enter 0 in Alert only mode to turn off alerts.</p>
     <div class="guardBox">
-      <label for="enableGuard"><span data-i18n="settings.block">Block GPT at the limit</span> <input type="checkbox" role="switch" id="enableGuard" aria-describedby="guardHint"></label>
-      <p id="guardHint" data-i18n="settings.guardHint">Get an alert at 80%. At 100%, block new and existing connections in the GPT group, including ChatGPT, Codex and API requests. The meter tries to restore your node at midnight.</p>
-      <details id="guide">
-        <summary data-i18n="settings.setup">First use · Set up the routing script</summary>
-        <p data-i18n="settings.install">In Clash Verge, right-click your subscription and open its extension script. Back it up before replacing the previous version. For a custom script, append REJECT to the choices in the GPT 专用 selector.</p>
-        <p data-i18n="settings.select">Use Rule mode. In Proxies → GPT 专用, select a US node. Check that REJECT is available and leave it unselected.</p>
-        <button type="button" id="copyScript" data-i18n="settings.copy">Copy script</button>
-        <a href="/gpt-us.js" target="_blank" rel="noopener" data-i18n="settings.view">View script ↗</a>
+      <fieldset id="guardMode" aria-describedby="guardHint">
+        <legend data-i18n="settings.action">At the daily limit</legend>
+        <div class="modeOptions">
+          <label><input type="radio" name="guardMode" value="alert" checked><span data-i18n="settings.alert">Alert only</span></label>
+          <label><input type="radio" name="guardMode" value="follow"><span data-i18n="settings.follow">Auto-switch</span></label>
+          <label><input type="radio" name="guardMode" value="block"><span data-i18n="settings.block">Block GPT</span></label>
+        </div>
+      </fieldset>
+      <p id="guardHint" aria-live="polite"></p>
+      <div id="guide">
+        <div class="scriptActions">
+          <button type="button" id="copyScript" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
+            <span data-i18n="settings.copy">Copy full script</span>
+          </button>
+          <button type="button" id="toggleScript" aria-controls="scriptText" aria-expanded="false" data-i18n="settings.view" disabled>View script</button>
+        </div>
         <p id="copyStatus" role="status" hidden></p>
-      </details>
+        <textarea id="scriptText" readonly hidden spellcheck="false" wrap="off" aria-label="GPT routing script" data-label="settings.setup"></textarea>
+        <p data-i18n="settings.install">In Clash Verge, right-click your subscription and open Extension script. Back up any custom code, replace the entire contents with the copied script and save.</p>
+        <p data-i18n="settings.select">Use Rule mode and pick your usual US node under Proxies → GPT 专用. Choose the action here in Traffic Meter.</p>
+      </div>
       <p id="guardError" role="alert" hidden></p>
     </div>
     <label data-i18n="settings.rates">Node multipliers</label>
@@ -173,14 +185,14 @@
   <p data-i18n="help.estimateBody">For each node, the meter multiplies uploaded and downloaded bytes by its multiplier. Direct traffic counts as zero. Alerts use the daily GPT total in decimal units. Your provider’s records may differ.</p>
   <h3 data-i18n="help.gaps">Why is some traffic unattributed?</h3>
   <p data-i18n="help.gapsBody">Short connections and final bytes can slip between samples. Unattributed traffic is the difference between the core total and the bytes assigned to connections. It is excluded from estimates. Gaps during sleep or downtime cannot be filled.</p>
-  <h3 data-i18n="help.block">How does blocking work?</h3>
-  <p data-i18n="help.blockBody">Blocking is off by default. At the estimated limit, the meter switches the GPT group to REJECT and closes its active connections. Other groups stay online. Keep the meter running with routing rules active. Usage can overshoot the limit. Extra quota and pauses expire at local midnight.</p>
+  <h3 data-i18n="help.block">What happens at the daily limit?</h3>
+  <p data-i18n="help.blockBody">The default is Alert only. Auto-switch sends new GPT connections through the current selection in 🔰节点选择. Traffic still counts. Block GPT selects REJECT and closes GPT connections. Keep the meter running in Rule mode. The meter tries to restore your previous GPT node at local midnight. Actual usage may exceed the estimate.</p>
   <h3 data-i18n="help.quit">How do I stop the meter?</h3>
   <p data-i18n="help.quitBody">Use the power button or right-click the tray icon to quit. Run Start.cmd to start again. Data stays in %LOCALAPPDATA%\ClashTools.</p>
   <h3 data-i18n="help.storage">History and backups</h3>
-  <p data-i18n="help.storageBody">By default, the meter keeps 90 days including today. Monthly totals use retained days only. Backups in %LOCALAPPDATA%\ClashTools\backups include usage, names, limits and multipliers. They omit the blocking switch and temporary state. Backups are kept until you remove them. Quit before restoring a backup. See the README for instructions.</p>
+  <p data-i18n="help.storageBody">By default, the meter keeps 90 days including today. Monthly totals use retained days only. Backups in %LOCALAPPDATA%\ClashTools\backups include usage, names, limits and multipliers. They omit the quota action and temporary state. Backups are kept until you remove them. Quit before restoring a backup. See the README for instructions.</p>
 </dialog>
-<dialog id="quit"><h2 data-i18n="quit.heading">Quit Traffic Meter?</h2><p data-i18n="quit.body">Your history will be saved. Monitoring, alerts and blocking will stop. The meter will try to restore the original node. If it fails, select a node in Clash manually. Close just this tab to keep monitoring.</p>
+<dialog id="quit"><h2 data-i18n="quit.heading">Quit Traffic Meter?</h2><p data-i18n="quit.body">The meter saves your history, stops monitoring and tries to restore your previous GPT node. If that fails, select a node in Clash manually. Close just this tab to keep monitoring.</p>
   <div class="formend"><button class="close" data-i18n="button.cancel">Cancel</button><button id="stop" class="danger" data-i18n="quit.confirm">Quit</button></div>
 </dialog>
 <div id="toast" role="status" hidden></div>

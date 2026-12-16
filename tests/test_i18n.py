@@ -36,8 +36,8 @@ class LocaleTests(unittest.TestCase):
 
     def test_nested_notifications_can_change_language(self):
         text = Message("notify.error", reason=Message("error.reject"))
-        self.assertIn("Update the subscription", localize(text, "en"))
-        self.assertIn("请先更新", localize(text, "zh-CN"))
+        self.assertIn("Copy full script", localize(text, "en"))
+        self.assertIn("一键复制完整脚本", localize(text, "zh-CN"))
 
     def test_language_survives_clear_restart_and_backup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -85,7 +85,7 @@ class LocaleTests(unittest.TestCase):
         self.assertEqual(request("language", "zh-CN")[0], 200)
         state = request("status")[1]
         self.assertEqual(state["language"], "zh-CN")
-        self.assertIn("请先更新", state["guard"]["message"])
+        self.assertIn("一键复制完整脚本", state["guard"]["message"])
         self.assertIn("正在连接", state["error"])
         self.assertEqual((state["limit"], state["rates"]), (120, {NODE: 3}))
         self.assertTrue(state["guard"]["enabled"] and state["guard"]["paused"])

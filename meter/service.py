@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, parse_qs
 
 from .guard import Guard
 from .i18n import CATALOGS, Message, localize
-from .model import Store, CounterDelta
+from .model import GUARD_MODES, Store, CounterDelta
 from .pipe import Verge, Unavailable
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -57,19 +57,28 @@ class Monitor:
         with self.lock:
             if self.stop.is_set():
                 raise ValueError()
-            enabled = obj.get("guard", self.db.enabled)
-            if type(enabled) is not bool or (enabled and not obj["limit"]):
+            mode = obj.get("mode", self.db.mode)
+            if "mode" not in obj and "guard" in obj:
+                # Boolean settings from clients that predate follow mode.
+                mode = (self.db.mode if self.db.enabled else "block") if obj["guard"] else "alert"
+            if (mode not in GUARD_MODES or (mode != "alert" and not obj["limit"])
+                    or ("guard" in obj and (type(obj["guard"]) is not bool or obj["guard"] != (mode != "alert")))):
                 raise ValueError()
-            if enabled and not self.db.enabled:
-                if obj.get("confirm") != "ENABLE_GPT_GUARD":
+            if mode != "alert" and mode != self.db.mode:
+                expected = "ENABLE_GPT_FOLLOW" if mode == "follow" else "ENABLE_GPT_GUARD"
+                if obj.get("confirm") != expected:
                     raise ValueError()
                 try:
-                    self.reader.selector()
+                    if mode == "follow":
+                        _, choices = self.reader.selector(require_reject=False)
+                        self.reader.follow_choice(choices)
+                    else:
+                        self.reader.selector()
                 except Unavailable:
                     raise
                 except Exception as exc:
                     raise Unavailable(Message("error.check")) from exc
-            self.db.configure(obj["limit"], obj["rates"], enabled)
+            self.db.configure(obj["limit"], obj["rates"], mode=mode)
             self.guard.reset()
 
     def manage(self, action, obj):

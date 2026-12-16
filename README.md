@@ -16,7 +16,7 @@ See which nodes are using your data and how much of your subscription quota they
 Closing the tab keeps monitoring active. Double-click the tray icon to reopen the dashboard. To stop, right-click the icon and choose **Quit monitoring**.
 
 > [!NOTE]
-> The dashboard starts in English. Automatic blocking is **off by default**. The optional [routing script](extensions/gpt-us.js) enables separate GPT accounting. You can monitor other proxy and direct traffic without installing it.
+> The dashboard starts in English. The default quota action is **Alert only**. The optional [routing script](extensions/gpt-us.js) enables separate GPT accounting. You can monitor other proxy and direct traffic without installing it.
 
 ## What you can do
 
@@ -25,7 +25,7 @@ Closing the tab keeps monitoring active. Double-click the tray icon to reopen th
 | Compare data transferred with estimated quota usage | **Nodes** shows uploads, downloads and the multiplier for each route. |
 | Check which days used the most data | **Daily history** shows 7 or 30 days. Select a date to inspect its nodes. |
 | Estimate GPT traffic separately | [Set up the GPT selector](docs/guide.md#route-gpt-traffic) and choose a US node manually. |
-| Set a daily alert or block at the limit | **Settings** lets you adjust the limit and individual multipliers. |
+| Choose what happens at the daily limit | **Settings** offers alerts, automatic switching and GPT blocking. |
 | Keep or remove local records | **Storage** manages retention, backups, compaction and history. |
 | Export data | **Export CSV** saves the current table with byte counts and localized headers. |
 
@@ -33,11 +33,17 @@ Closing the tab keeps monitoring active. Double-click the tray icon to reopen th
 
 A node with a 2× multiplier that transfers 75 MB up and 425 MB down consumes an estimated **1,000 MB** of quota. The meter samples active connections every 0.5 seconds. It may miss brief connections and final bytes. Your provider determines the actual charge.
 
-### Optional GPT blocking
+### Daily GPT limit
 
-The default daily alert is 1,000 MB of estimated GPT usage. If you enable **Block GPT at the limit**, the meter warns at 80% and switches the GPT group to `REJECT` at 100%. It closes existing connections in that group, including routed ChatGPT, Codex and API requests. Other groups can continue using the same node.
+Open **Settings → At the daily limit**. The default limit is 1,000 MB of estimated daily GPT usage.
 
-Use **Add quota** or **Pause for today** to regain access. The meter tries to restore the original node at local midnight. Keep it running for automatic recovery. Read [limits and recovery](docs/guide.md#limits-and-recovery) before enabling this option.
+| Action | What happens at the limit |
+| --- | --- |
+| **Alert only** (default) | Shows a notification and keeps your routing unchanged. |
+| **Auto-switch** | New GPT connections follow the current selection in the primary proxy group (`🔰节点选择`). Existing connections stay open and usage continues. The route can be outside the US. |
+| **Block GPT** | Selects `REJECT` and closes existing GPT connections, including routed ChatGPT, Codex and API requests. |
+
+Auto-switch and Block GPT require confirmation. Both warn at 80% and change only the GPT selector. Use **Add quota** or **Pause for today** to release the action. Keep the meter running so it can try to restore the original selection at local midnight. See [limits and recovery](docs/guide.md#limits-and-recovery).
 
 ## Privacy and compatibility
 
