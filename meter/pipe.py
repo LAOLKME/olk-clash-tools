@@ -62,6 +62,19 @@ class PipeSocket:
         return io.BufferedReader(self.stream, 65536)
 
 
+def _open_when_ready(create):
+    # ERROR_PIPE_BUSY can occur when the sampler and an exit check connect
+    # together. Retry only the handle acquisition, never a sent command.
+    for delay in (.005, .01, .02, .04, .08, .1):
+        try:
+            return create()
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 231:
+                raise
+            time.sleep(delay)
+    return create()
+
+
 def open_local(name):
     import msvcrt
     from ctypes import wintypes as w
@@ -71,10 +84,14 @@ def open_local(name):
     create = kernel.CreateFileW
     create.argtypes = (w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE)
     create.restype = w.HANDLE
-    # OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS.
-    handle = create(ROOT + name, 0xC0000000, 0, None, 3, 0x100000, None)
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
+    def acquire():
+        # OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS.
+        handle = create(ROOT + name, 0xC0000000, 0, None, 3, 0x100000, None)
+        if handle == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return handle
+
+    handle = _open_when_ready(acquire)
     try:
         fd = msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY)
     except Exception:
@@ -166,9 +183,7 @@ class Verge:
             raise Unavailable(Message("error.reject"))
         return current, choices
 
-    def follow_choice(self, choices):
-        # Use the selector itself when linked by the extension. Without that
-        # link we can mirror its current node only if it is a GPT member.
+    def primary_selection(self, choices=()):
         linked = [s for s in choices if PRIMARY_LABEL.fullmatch(s)]
         if len(linked) > 1:
             raise Unavailable(Message("error.primary"))
@@ -184,9 +199,36 @@ class Verge:
                 or not active.strip() or active not in members or GPT_GROUP in members
                 or active == name or active.strip().upper() in DIRECT):
             raise Unavailable(Message("error.primary"))
-        if not linked and active not in choices:
+        return name, active
+
+    def follow_choice(self, choices):
+        # Use the selector itself when linked by the extension. Without that
+        # link we can mirror its current node only if it is a GPT member.
+        name, active = self.primary_selection(choices)
+        if name not in choices and active not in choices:
             raise Unavailable(Message("error.unlinked"))
-        return (name if linked else active), active
+        return (name if name in choices else active), active
+
+    def probe_reader(self):
+        # Keep sampling and quota control independent of HTTPS timeouts.
+        clone = Verge()
+        if not self.name or self._only_pipe() != self.name:
+            raise Unavailable(Message("error.reconnect"))
+        clone.name = self.name
+        return clone
+
+    def http_port(self):
+        config = self._request(b"GET", b"/configs")
+        if str(config.get("mode")).lower() != "rule":
+            raise Unavailable(Message("error.rule"))
+        for key in ("mixed-port", "port"):
+            port = config.get(key)
+            if type(port) is int and 1 <= port <= 65535:
+                return port
+        raise Unavailable(Message("ip.port"))
+
+    def active_connections(self):
+        return self._request(b"GET", b"/connections")["connections"] or []
 
     def select_gpt(self, choice):
         body = json.dumps({"name": choice}, ensure_ascii=False).encode("utf-8")

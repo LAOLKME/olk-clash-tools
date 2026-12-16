@@ -74,6 +74,42 @@
       <div class="axis"><span data-i18n="card.minute">60s ago</span><span id="currentNode"></span><span data-i18n="card.now">Now</span></div>
     </section>
   </div>
+  <section class="panel exits" aria-labelledby="exitTitle">
+    <div class="section-head">
+      <h2 id="exitTitle" data-i18n="ip.heading">Exit IPs</h2>
+      <div class="actions">
+        <select id="exitSchedule" autocomplete="off" data-label="ip.schedule" aria-label="Check frequency">
+          <option value="0" data-i18n="ip.manual">Manual only</option>
+          <option value="15" data-i18n="ip.everyFifteen">Every 15 minutes</option>
+          <option value="30" data-i18n="ip.everyThirty">Every 30 minutes</option>
+          <option value="60" data-i18n="ip.hourly">Every hour</option>
+        </select>
+        <button id="checkExits" class="primary" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg>
+          <span id="checkExitsLabel" data-i18n="ip.all">Check all</span>
+        </button>
+      </div>
+    </div>
+    <div id="exitCards"></div>
+    <template id="exitTemplate">
+      <article class="exitCard">
+        <div class="exitHead"><h3></h3><span class="exitBadge"></span><button class="exitCheck" disabled></button></div>
+        <div class="exitLine">
+          <bdi class="exitAddress" dir="ltr"></bdi>
+          <button class="exitCopy" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>
+          </button>
+        </div>
+        <div class="exitMeta"></div>
+        <div class="exitNote"></div>
+      </article>
+    </template>
+    <p id="exitMessage" role="status" hidden></p>
+    <div class="exitFoot">
+      <span data-i18n="ip.privacy">Checks use a little data. Each service sees its exit IP. Results stay in this tab.</span>
+      <button id="exitDetails" data-i18n="ip.details">How it works</button>
+    </div>
+  </section>
   <section class="panel detail">
     <div class="section-head toolrow">
       <div class="tabs"><button id="nodesTab" class="on" data-i18n="table.nodes">Nodes</button><button id="daysTab" data-i18n="table.daily">Daily history</button></div>
@@ -128,6 +164,14 @@
 <dialog id="storageConfirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <h2 id="confirmTitle"></h2><p id="confirmText"></p>
   <div class="formend"><button class="close" autofocus data-i18n="button.cancel">Cancel</button><button class="danger" id="confirmAction" data-i18n="button.clear">Clear history</button></div>
+</dialog>
+<dialog id="exitHelp" aria-labelledby="exitHelpTitle">
+  <div class="section-head"><h2 id="exitHelpTitle" data-i18n="ip.details">How it works</h2><button type="button" class="close square" data-label="button.close" aria-label="Close">×</button></div>
+  <p data-i18n="ip.helpRoutes">Checks use HTTPS through the local Clash proxy in Rule mode. IPIP checks direct traffic, IP.SB checks the primary proxy and ChatGPT checks its own route.</p>
+  <p data-i18n="ip.helpVerify">The meter verifies the connection chain before requesting an address. It skips blocked GPT traffic and never changes your proxy selection.</p>
+  <p data-i18n="ip.helpLimits">Locations and network names are estimates. A single check cannot cover every site or existing connection. Matching addresses alone do not prove a routing error.</p>
+  <p data-i18n="ip.helpNetwork">The meter uses local Clash network databases when available. AS numbers identify networks. No exit IP is forwarded to another lookup service.</p>
+  <p data-i18n="ip.helpTimer">Scheduled checks run only while this tab is visible. Reloading clears the results and returns to manual checks. Normal traffic charges apply.</p>
 </dialog>
 <dialog id="config">
   <form id="form">

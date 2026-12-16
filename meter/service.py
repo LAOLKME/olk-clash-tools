@@ -11,6 +11,7 @@ import threading
 import time
 from urllib.parse import urlsplit, parse_qs
 
+from .egress import ExitChecks
 from .guard import Guard
 from .i18n import CATALOGS, Message, localize
 from .model import GUARD_MODES, Store, CounterDelta
@@ -36,6 +37,7 @@ class Monitor:
         self.notify = lambda message: notify(localize(message, self.db.language))
         self.reader = reader or Verge()
         self.guard = Guard(self.db, self.notify)
+        self.exit_checks = ExitChecks()
         self.live = {}
         self.error = Message("error.starting")
         self.last = 0
@@ -81,6 +83,15 @@ class Monitor:
                     raise Unavailable(Message("error.check")) from exc
             self.db.configure(obj["limit"], obj["rates"], mode=mode)
             self.guard.reset()
+
+    def check_exits(self, obj):
+        def blocked():
+            with self.lock:
+                return self.stop.is_set() or self.guard.state in ("blocked", "manual")
+
+        if self.stop.is_set():
+            raise ValueError()
+        return self.exit_checks.run(obj, self.reader, blocked)
 
     def manage(self, action, obj):
         with self.lock:
@@ -326,12 +337,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {})
         actions = ("/api/retention", "/api/backup", "/api/folder", "/api/compact", "/api/clear",
                    "/api/guard", "/api/language")
-        if self.path not in ("/api/settings", "/api/quit", *actions):
+        if self.path not in ("/api/settings", "/api/quit", "/api/egress", *actions):
             return self.send(404, {})
         try:
             obj = json.loads(payload)
             if not isinstance(obj, dict):
                 raise ValueError()
+            if self.path == "/api/egress":
+                return self.send(200, self.server.monitor.check_exits(obj))
             if self.path in actions:
                 result = self.server.monitor.manage(self.path[5:], obj)
                 return self.send(200, result)

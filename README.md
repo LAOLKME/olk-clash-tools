@@ -25,6 +25,7 @@ Closing the tab keeps monitoring active. Double-click the tray icon to reopen th
 | Compare data transferred with estimated quota usage | **Nodes** shows uploads, downloads and the multiplier for each route. |
 | Check which days used the most data | **Daily history** shows 7 or 30 days. Select a date to inspect its nodes. |
 | Estimate GPT traffic separately | [Set up the GPT selector](docs/guide.md#route-gpt-traffic) and choose a US node manually. |
+| Compare exit IPs | In **Exit IPs**, choose **Check all** or [check one route](docs/guide.md#check-exit-ips) at a time. |
 | Choose what happens at the daily limit | **Settings** offers alerts, automatic switching and GPT blocking. |
 | Keep or remove local records | **Storage** manages retention, backups, compaction and history. |
 | Export data | **Export CSV** saves the current table with byte counts and localized headers. |
@@ -50,6 +51,7 @@ Auto-switch and Block GPT require confirmation. Both warn at 80% and change only
 - The dashboard listens on `127.0.0.1:18761`. All web assets and translations ship with the project.
 - Usage, node names and preferences stay in `%LOCALAPPDATA%\ClashTools`. The meter discards raw snapshots after sampling and keeps connection IDs in memory only. It does not log destination hostnames or IP addresses.
 - Monitoring uses the existing local named pipe. No additional Clash control port, subscription URL or access key is required.
+- IP checks are optional. Each check makes a small HTTPS request to IPIP, IP.SB or ChatGPT. Each service sees the IP used to reach it. The meter keeps results in the current tab and excludes addresses from its database, backups and CSV exports.
 - The [standalone cleanup utility](docs/guide.md#remove-local-data) removes recognized local data after confirmation. It ships in the portable package and can be [built from source](CONTRIBUTING.md#build-the-windows-tools).
 
 This project is an independent utility. It does not provide proxy nodes, subscriptions or a VPN service.

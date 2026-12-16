@@ -30,6 +30,7 @@ PRIMARY = "🔰节点选择"
 
 class Fake:
     follow_choice = Verge.follow_choice
+    primary_selection = Verge.primary_selection
 
     def __init__(self):
         self.current = NODE

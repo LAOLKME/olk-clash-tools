@@ -20,6 +20,7 @@ The development instance shares the current Windows account’s database and por
 python -B -m unittest discover -v
 node --check web/app.js
 node tests/us_nodes.cjs
+node tests/egress_ui.cjs
 git diff --check
 ```
 
@@ -34,6 +35,7 @@ For UI changes, check English and Simplified Chinese at desktop and narrow width
 | `app.pyw`, `Start.cmd` | Single-instance startup and shutdown |
 | `meter/model.py` | Counter deltas, quota estimates, retention and backups |
 | `meter/pipe.py`, `meter/guard.py` | Local core communication and opt-in quota control |
+| `meter/egress.py`, `meter/geo.py` | On-demand exit checks and optional local network lookups |
 | `meter/service.py`, `meter/tray.py` | Sampling, loopback HTTP and Windows notifications |
 | `web/` | Dashboard markup, styles and JavaScript |
 | `meter/i18n.py`, `locales/` | Shared translations |
@@ -68,5 +70,6 @@ Update the packaging allowlist whenever a required file is added. Extract the re
 
 - Describe the change, its user impact and how you tested it.
 - Require opt-in for auto-switching and blocking. Limit changes to the GPT selector. Keep the dashboard on loopback.
+- Mock all exit services and routing snapshots in automated tests. Never log a real exit IP or include one in a fixture.
 - Exclude credentials, profile files, private node names, local databases and exported usage records.
 - Use synthetic data in screenshots and bug reports. Include reproducible steps and the relevant client and runtime versions.

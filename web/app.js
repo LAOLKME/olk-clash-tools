@@ -121,8 +121,150 @@ function render(){
   $("currentNode").title=$("currentNode").textContent;
   warn(v.error||(!v.guard?.enabled&&pct>=100?t(today?"card.reached":"card.pastReached"):""));
   showGuard(v);
+  renderExits();
   plot(v.timeline);
   renderTable();
+}
+
+// Exit checks are opt-in and scoped to this tab. Nothing goes to browser storage.
+const exitCards=new Map();
+let checking="",exitTimer=0,exitKey="";
+function setupExits(){
+  for(const id of ["domestic","primary","gpt"]){
+    const el=$("exitTemplate").content.firstElementChild.cloneNode(true);
+    const part=selector=>el.querySelector(selector);
+    const item={id,el,title:part("h3"),badge:part(".exitBadge"),address:part(".exitAddress"),
+      meta:part(".exitMeta"),note:part(".exitNote"),check:part(".exitCheck"),copy:part(".exitCopy")};
+    exitCards.set(id,item);
+    item.check.onclick=()=>checkExits(id);
+    item.copy.onclick=async()=>{
+      const address=item.data?.ip;
+      if(!address||item.copy.hidden)return;
+      try{
+        await navigator.clipboard.writeText(address);
+        flash(t("ip.copied"));
+      }catch{
+        const range=document.createRange();
+        range.selectNodeContents(item.address);
+        const selection=window.getSelection();
+        selection.removeAllRanges();selection.addRange(range);
+        flash(t("ip.copyManual"));
+      }
+    };
+    $("exitCards").append(el);
+  }
+  $("checkExits").onclick=()=>checkExits("all");
+  $("exitDetails").onclick=()=>$("exitHelp").showModal();
+  $("exitSchedule").value="0";
+  $("exitSchedule").onchange=()=>{
+    clearInterval(exitTimer);
+    const minutes=Number($("exitSchedule").value);
+    if([15,30,60].includes(minutes)){
+      exitTimer=setInterval(()=>{
+        if(!document.hidden&&running&&!checking&&view&&!view.error)checkExits("all");
+      },minutes*60000);
+      flash(t("ip.scheduled",{minutes}));
+    }
+  };
+  renderExits(true);
+}
+function exitLocation(data,route){
+  let region=data.country;
+  if(region){
+    try{region=new Intl.DisplayNames([language],{type:"region"}).of(region)}catch{}
+  }
+  const local=route==="domestic"&&language==="en";
+  const area=local?"":data.area;
+  const org=local&&data.organization?data.organization:data.network;
+  return [region,area!==region?area:"",org,data.asn?"AS"+data.asn:""].filter(Boolean).join(" · ")||t("ip.unknown");
+}
+function renderExits(force=false){
+  const blocked=["blocked","manual"].includes(view?.guard?.state);
+  const context=[language,!!view,blocked,checking,running,view?.token].join("|");
+  if(!force&&context===exitKey)return;
+  exitKey=context;
+  $("checkExits").disabled=!running||!!checking||!view;
+  $("checkExitsLabel").textContent=t(checking==="all"?"ip.checking":"ip.all");
+  const regular=exitCards.get("primary")?.data;
+  for(const item of exitCards.values()){
+    const {id,el}=item,gpt=id==="gpt",locked=gpt&&blocked;
+    if(locked)item.data=null;
+    const pending=!locked&&(checking==="all"||checking===id);
+    const data=item.data;
+    const state=locked?"blocked":pending?"checking":data?.state||"idle";
+    const ok=state==="ok";
+    const label=t(id==="domestic"?"ip.domestic":gpt?"ip.gpt":"ip.primary");
+    item.title.textContent=label;
+    item.check.disabled=!!checking||!view||locked||!running;
+    item.check.textContent=t("ip.check");
+    item.check.setAttribute("aria-label",t("ip.checkOne",{label}));
+    item.copy.hidden=!ok;
+    item.copy.title=t("ip.copy",{label});
+    item.copy.setAttribute("aria-label",item.copy.title);
+    item.address.textContent=ok?data.ip:"—";
+    item.address.classList.toggle("long",ok&&data.ip.includes(":"));
+    const notes=[];
+    let badge=t("ip."+state),tone="idle";
+    if(ok){
+      tone="ok";
+      if(gpt){
+        if(data.country==="US")badge=t("ip.us");
+        else if(data.country){badge=t("ip.nonUS");tone="warn"}
+        if(data.observed==="other"){notes.push(t("ip.other"));tone="warn"}
+        if(data.observed==="matched")notes.push(t("ip.matched"));
+        if(data.observed==="none")notes.push(t("ip.none"));
+        if(regular?.ip===data.ip&&Math.abs(regular.at-data.at)<300000){
+          const expected=data.following&&regular.following;
+          notes.push(t(expected?"ip.expected":"ip.same"));
+          if(!expected)tone="warn";
+        }
+      }
+      if(data.changed){notes.unshift(t("ip.changed"));tone="warn"}
+      item.meta.textContent=exitLocation(data,id);
+    }else{
+      if(["failed","unverified","mismatch","port","rule"].includes(state))tone="bad";
+      item.meta.textContent=t(state==="idle"?(id==="domestic"?"ip.directHint":gpt?"ip.gptHint":"ip.primaryHint"):
+        state==="checking"?"ip.checkingHint":state==="blocked"?"ip.blockedHint":"ip."+state+"Hint");
+    }
+    if(!pending&&!locked&&data?.at)notes.push(new Date(data.at).toLocaleTimeString(language,{hour12:false}));
+    item.note.textContent=notes.join(" · ");
+    item.badge.textContent=badge;
+    el.dataset.tone=tone;
+  }
+}
+async function checkExits(scope){
+  if(checking||!view||!running)return;
+  const token=view.token;
+  checking=scope;
+  $("exitMessage").hidden=true;
+  renderExits(true);
+  try{
+    const result=await post("egress",{scope});
+    if(!running||token!==view.token)return;
+    const at=Date.now();
+    for(const item of exitCards.values()){
+      if(scope!=="all"&&scope!==item.id)continue;
+      const data=result[item.id]||{state:"failed"};
+      if(data.ip){
+        data.changed=!!item.last&&item.last!==data.ip;
+        item.last=data.ip;
+      }
+      item.data={...data,at,following:view.guard?.state==="following"};
+    }
+  }catch(e){
+    $("exitMessage").textContent=e instanceof TypeError?t("ip.failedHint"):e.message||t("ip.failedHint");
+    $("exitMessage").hidden=false;
+  }finally{
+    checking="";
+    renderExits(true);
+  }
+}
+function clearExits(){
+  clearInterval(exitTimer);
+  $("exitSchedule").value="0";
+  $("exitMessage").hidden=true;
+  for(const item of exitCards.values()){item.data=null;item.last=""}
+  renderExits(true);
 }
 
 function showGuard(v){
@@ -531,6 +673,7 @@ $("quotaForm").onsubmit=async e=>{
 $("stop").onclick=async()=>{
   try{
     await post("quit",{});running=false;generation++;
+    clearExits();
     $("protection").hidden=true;
     $("status").textContent=t("page.stopped");$("status").classList.add("off");
     $("quit").close();warn(t("page.stoppedNote"));
@@ -548,6 +691,7 @@ async function refresh(force=false){
     const data=await response.json();
     if(id!==generation)return;
     if(data.language!==language&&!document.querySelector("dialog[open]"))applyLanguage(data.language);
+    if(view&&view.token!==data.token)clearExits();
     view=data;
     $("language").disabled=false;
     render();
@@ -575,6 +719,7 @@ async function start(){
     if(!response.ok)throw Error();
     catalogs=await response.json();
     applyLanguage("en");
+    setupExits();
   }catch{
     warn("Cannot load languages. Restart Traffic Meter and refresh this tab.");
     setTimeout(start,3000);

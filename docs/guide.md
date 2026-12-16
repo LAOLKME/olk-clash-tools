@@ -1,6 +1,6 @@
 # Traffic Meter user guide
 
-[Getting started](../README.md#quick-start) · [Routing](#route-gpt-traffic) · [Quota actions](#limits-and-recovery) · [Storage](#manage-history) · [Troubleshooting](#troubleshooting)
+[Getting started](../README.md#quick-start) · [Routing](#route-gpt-traffic) · [Exit IPs](#check-exit-ips) · [Quota actions](#limits-and-recovery) · [Storage](#manage-history) · [Troubleshooting](#troubleshooting)
 
 ## Choose a language
 
@@ -21,6 +21,24 @@ Traffic Meter identifies GPT requests by the selector name in the connection cha
 The script matches US flags, region labels and common city names on each subscription reload. It sorts labeled multipliers from low to high, then lists unlabeled nodes. It never performs a location lookup or speed test. Labels may be inaccurate. The script leaves the input unchanged if no nodes match, the subscription has no rules, or the group already exists.
 
 The rules cover ChatGPT, OpenAI, static assets, user content and associated service domains. See [the domain list](../extensions/gpt-us.js) for the exact matches. An existing leading UDP 443 restriction takes precedence.
+
+## Check exit IPs
+
+With Clash in **Rule** mode, choose **Check all** in **Exit IPs** or **Check** on one card. Use the copy button beside an address to copy just that IP. Results show the time of the last check, even if you are browsing a historical date.
+
+| Card | HTTPS destination | Required route |
+| --- | --- | --- |
+| Domestic IP | [IPIP](https://myip.ipip.net/) | The connection exits through DIRECT. The country depends on your actual network. |
+| Primary proxy IP | [IP.SB](https://ip.sb/api/) at `api.ip.sb/geoip` | The chain includes the primary selector and its current proxy, outside the GPT group. |
+| GPT IP | [ChatGPT](https://chatgpt.com/cdn-cgi/trace) | The connection passes through the GPT selector and its current choice. The check is skipped while GPT is blocked. |
+
+The meter opens an HTTPS tunnel through the local HTTP or mixed port. It matches the tunnel against the live Clash connection list by host, ports, protocol and local address. A missing, ambiguous or unexpected chain produces a warning. The meter never selects a node, changes routing rules or retries over a different route.
+
+The GPT card also checks whether other active ChatGPT and OpenAI connections pass through the GPT group. If none are visible, only the diagnostic request was verified. Different websites, IPv4 and IPv6, and existing connections can use different exits. A shared IP is expected when following the primary proxy. Two different proxies can also share an address. A change alert compares successful checks in the current tab.
+
+Each HTTPS service can see the source IP of its own request. Requests carry no browser cookies, account credentials or subscription details. They use a small amount of traffic that can count toward your quota. The meter estimates location from the response and can read network information from local Clash Verge `ASN.mmdb` and `Country.mmdb` files. It does not download databases or forward a result to a second service. A Cloudflare data center is not a reliable indication of the exit city.
+
+**Manual only** is the default. The 15, 30 and 60 minute schedules run only while this tab is visible. Reloading clears results and disables the schedule. Closing the dashboard stops checks. IPs are excluded from traffic history, backups, CSV exports and notifications.
 
 ## Read the numbers
 
@@ -99,6 +117,7 @@ After confirmation the utility requests a normal shutdown and permanently remove
 | Dashboard unavailable | Run `Start.cmd`. Check whether another program occupies port 18761. Source users need Python on PATH. |
 | Waiting for Clash | Run one compatible core under the same Windows account. Check the client provides a local `verge-mihomo-*` named pipe. |
 | GPT shows zero | Confirm Rule mode and inspect a new connection’s chain. Existing connections may retain an older route. |
+| Exit IP unavailable | Check Rule mode, the local HTTP or mixed port and the actual chain for the listed destination. A timeout or invalid response affects only the corresponding card. |
 | Auto-switch unavailable | Check Rule mode and the primary selector’s current choice. If it is missing from the GPT group, use **Copy full script** in Settings and save it in your subscription’s extension editor. |
 | Blocking unavailable | Choose **Copy full script** in Settings, paste it into your subscription’s extension editor and save. Check that the GPT group includes `REJECT`. |
 | Old dashboard after an upgrade | Quit the previous tray instance, launch the new copy and refresh the browser tab. |

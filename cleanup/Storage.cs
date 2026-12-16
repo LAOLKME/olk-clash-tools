@@ -148,8 +148,8 @@ namespace OlkCleanup
                 && ExistsSafely(index, false) && File.ReadAllText(index).Contains("clash-tools-local-meter"))
             {
                 Cache(plan, "", "app");
-                Cache(plan, "meter", "__init__|model|pipe|service|tray|guard|i18n");
-                Cache(plan, "tests", "__init__|test_meter|test_storage|test_cleanup|test_guard|test_i18n");
+                Cache(plan, "meter", "__init__|model|pipe|service|tray|guard|i18n|egress|geo");
+                Cache(plan, "tests", "__init__|test_meter|test_storage|test_cleanup|test_guard|test_i18n|test_egress");
             }
             return plan;
         }
