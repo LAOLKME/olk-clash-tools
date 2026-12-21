@@ -2,7 +2,7 @@
 
 **Traffic Meter for Clash Verge on Windows**
 
-See which nodes are using your data and how much of your subscription quota they may consume. Traffic Meter runs in the Windows system tray and serves a dashboard on your computer. It works with a running Clash Verge client and leaves its installation and configuration files untouched.
+See which nodes are using your data and how much of your subscription quota they may consume. Traffic Meter runs in the Windows system tray and serves a dashboard on your computer. Monitoring leaves Clash Verge files untouched. You can optionally install or restore the active profile’s GPT extension from the tray.
 
 [Quick start](#quick-start) · [User guide](docs/guide.md) · [Build and test](CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
@@ -12,6 +12,7 @@ See which nodes are using your data and how much of your subscription quota they
 2. Extract the portable Windows x64 package or [download the source](https://github.com/LAOLKME/olk-clash-tools/archive/refs/heads/main.zip). The portable package includes Python. The source requires Python 3.11 or later with `pythonw.exe` on your PATH.
 3. Double-click **`Start.cmd`**. The [local dashboard](http://127.0.0.1:18761/) opens in your browser. Wait for **Monitoring**.
 4. Choose **English** or **Chinese** in the language menu. The dashboard, tray and notifications remember your selection.
+5. For separate GPT routing, right-click the Traffic Meter tray icon and choose **Enable GPT extension**. Confirm the profile, then reactivate it in Clash Verge. In Rule mode, select a US node in the GPT group. See [setup and recovery](docs/guide.md#route-gpt-traffic).
 
 Closing the tab keeps monitoring active. Double-click the tray icon to reopen the dashboard. To stop, right-click the icon and choose **Quit monitoring**.
 
@@ -51,6 +52,7 @@ Auto-switch and Block GPT require confirmation. Both warn at 80% and change only
 - The dashboard listens on `127.0.0.1:18761`. All web assets and translations ship with the project.
 - Usage, node names and preferences stay in `%LOCALAPPDATA%\ClashTools`. The meter discards raw snapshots after sampling and keeps connection IDs in memory only. It does not log destination hostnames or IP addresses.
 - Monitoring uses the existing local named pipe. No additional Clash control port, subscription URL or access key is required.
+- The optional tray installer replaces the active profile’s extension script after confirmation and keeps the original beside it. **Restore original script** reverses this change. Both actions leave the global script, subscription data and Clash Verge installation untouched.
 - IP checks are optional. Each check makes a small HTTPS request to IPIP, IP.SB or ChatGPT. Each service sees the IP used to reach it. The meter keeps results in the current tab and excludes addresses from its database, backups and CSV exports.
 - The [standalone cleanup utility](docs/guide.md#remove-local-data) removes recognized local data after confirmation. It ships in the portable package and can be [built from source](CONTRIBUTING.md#build-the-windows-tools).
 

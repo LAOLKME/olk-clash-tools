@@ -11,6 +11,7 @@ import threading
 import time
 from urllib.parse import urlsplit, parse_qs
 
+from . import extension
 from .egress import ExitChecks
 from .guard import Guard
 from .i18n import CATALOGS, Message, localize
@@ -92,6 +93,23 @@ class Monitor:
         if self.stop.is_set():
             raise ValueError()
         return self.exit_checks.run(obj, self.reader, blocked)
+
+    def change_extension(self, restore, confirm):
+        """Native tray only. Never hold the sampler lock across a dialog."""
+        def check_guard():
+            if self.stop.is_set():
+                raise extension.ExtensionError("extension.stopping")
+            if restore and (self.db.enabled or self.db.protection.previous):
+                raise extension.ExtensionError("extension.guard")
+
+        with self.lock:
+            check_guard()
+        change = extension.prepare(restore)
+        if not confirm(change.prompt):
+            return None
+        with self.lock:
+            check_guard()
+            return change.apply()
 
     def manage(self, action, obj):
         with self.lock:

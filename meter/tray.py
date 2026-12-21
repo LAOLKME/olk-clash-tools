@@ -3,7 +3,8 @@ import ctypes as C
 from ctypes import wintypes as W
 import queue
 
-from .i18n import translate
+from .extension import ExtensionError
+from .i18n import localize, translate
 
 user = C.WinDLL("user32", use_last_error=True)
 shell = C.WinDLL("shell32", use_last_error=True)
@@ -46,11 +47,14 @@ track = fn(user,"TrackPopupMenu",W.UINT,W.HMENU,W.UINT,C.c_int,C.c_int,C.c_int,W
 destroy_menu = fn(user,"DestroyMenu",W.BOOL,W.HMENU)
 destroy_window = fn(user,"DestroyWindow",W.BOOL,W.HWND)
 destroy_icon = fn(user,"DestroyIcon",W.BOOL,W.HICON)
+dialog = fn(user,"MessageBoxW",C.c_int,W.HWND,W.LPCWSTR,W.LPCWSTR,W.UINT)
 
 
 class Tray:
-    def __init__(self, icon_path, show, stop, language):
+    def __init__(self, icon_path, show, stop, language, change_extension):
         self.language = language
+        self.change_extension = change_extension
+        self.dialog_open = False
         self.locale = language()
         self.show, self.stop = show, stop
         self.alerts = queue.SimpleQueue()
@@ -76,13 +80,38 @@ class Tray:
         self.data.flags = 1 | 2 | 4
         notify(0, C.byref(self.data))
 
+    def extension_dialog(self, restore):
+        title = translate(self.locale, "tray.restore" if restore else "tray.enable")
+
+        def confirm(message):
+            # Yes / No, warning, default to No.
+            return dialog(self.window, localize(message, self.locale), title, 0x134) == 6
+
+        self.dialog_open = True
+        try:
+            try:
+                result = self.change_extension(restore, confirm)
+            except ExtensionError as exc:
+                dialog(self.window, localize(exc.args[0], self.locale), title, 0x40)
+            except (OSError, ValueError):
+                dialog(self.window, translate(self.locale, "extension.io"), title, 0x30)
+            else:
+                if result:
+                    dialog(self.window, localize(result, self.locale), title, 0x40)
+        finally:
+            self.dialog_open = False
+
     def window_proc(self, hwnd, msg, w, l):
         if msg == MSG_TRAY:
             if l in (0x203, 0x405):  # double click or click the warning
                 self.show()
-            if l == 0x205:
+            if l == 0x205 and not self.dialog_open:
                 menu = newmenu()
                 append(menu, 0, 1, translate(self.locale, "tray.open"))
+                append(menu, 0x800, 0, None)
+                append(menu, 0, 3, translate(self.locale, "tray.enable"))
+                append(menu, 0, 4, translate(self.locale, "tray.restore"))
+                append(menu, 0x800, 0, None)
                 append(menu, 0, 2, translate(self.locale, "tray.quit"))
                 p = W.POINT()
                 user.GetCursorPos(C.byref(p))
@@ -93,6 +122,8 @@ class Tray:
                     self.show()
                 elif cmd == 2:
                     self.stop.set()
+                elif cmd in (3, 4):
+                    self.extension_dialog(restore=cmd == 4)
             return 0
         if msg == self.recreate and hasattr(self,"data"):
             self.add()

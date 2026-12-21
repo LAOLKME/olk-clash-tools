@@ -26,6 +26,8 @@ git diff --check
 
 Tests use synthetic connections, temporary databases and isolated loopback ports. The cleanup suite requires the Windows .NET Framework 4 compiler. Never aim cleanup tests at a real profile or test auto-switching or blocking on a live subscription.
 
+Exercise extension installation and restoration only with a temporary `APPDATA` and synthetic profile files. Verify the exact original bytes after restoration. The tray owns both commands. Keep profile writes out of the HTTP API and sampling loop.
+
 For UI changes, check English and Simplified Chinese at desktop and narrow widths. Verify keyboard navigation, labels, dialogs, CSV headers, errors and the saved language after a restart. Avoid using real traffic or subscription data in examples.
 
 ## Project layout
@@ -37,6 +39,7 @@ For UI changes, check English and Simplified Chinese at desktop and narrow width
 | `meter/pipe.py`, `meter/guard.py` | Local core communication and opt-in quota control |
 | `meter/egress.py`, `meter/geo.py` | On-demand exit checks and optional local network lookups |
 | `meter/service.py`, `meter/tray.py` | Sampling, loopback HTTP and Windows notifications |
+| `meter/extension.py` | Active profile discovery, script installation and recovery |
 | `web/` | Dashboard markup, styles and JavaScript |
 | `meter/i18n.py`, `locales/` | Shared translations |
 | `extensions/gpt-us.js` | Optional subscription extension |

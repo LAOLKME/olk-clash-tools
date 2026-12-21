@@ -47,7 +47,7 @@ def run():
     folder.mkdir(parents=True, exist_ok=True)
     monitor = Monitor(folder / "meter.sqlite3", lambda s: tray.alerts.put(s))
     server.monitor = monitor
-    tray = Tray(ICON, show, monitor.stop, lambda: monitor.db.language)
+    tray = Tray(ICON, show, monitor.stop, lambda: monitor.db.language, monitor.change_extension)
     worker = threading.Thread(target=server.serve_forever, name="dashboard", daemon=True)
     worker.start()
     monitor.worker.start()

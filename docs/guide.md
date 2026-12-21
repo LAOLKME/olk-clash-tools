@@ -12,6 +12,25 @@ Changing languages preserves node names, the subscription selector, quota settin
 
 Traffic Meter identifies GPT requests by the selector name in the connection chain. Look for the group starting with **GPT** under **Proxies**. Its [exact identifier](../extensions/gpt-us.js#L2) stays the same in both languages so that switching languages preserves your routing rules.
 
+### Set up a new computer from the tray
+
+1. Select your subscription in Clash Verge and close any open script editor.
+2. Right-click the **Traffic Meter** tray icon and choose **Enable GPT extension**. Check the profile and filename before confirming. The bundled script replaces any custom code for that profile. To keep custom logic running, cancel and integrate the script manually.
+3. In Clash Verge, open **Profiles** and choose **Reactivate Profiles**, or restart Clash Verge. The tray confirms a file change. Clash Verge loads the rules on reactivation.
+4. Use **Rule** mode. In **Proxies**, select a US node in the GPT group. Make a new ChatGPT request and check its connection chain. The quota action stays at **Alert only** on a new installation.
+
+Traffic Meter reads the active profile and its dedicated script reference from `profiles.yaml`. It supports the standard Windows data folders for Clash Verge for v2free and Clash Verge Rev under `%APPDATA%`. It requires one matching folder and an existing, unshared script. Ambiguous profiles, unexpected paths and linked files stop installation. Neither the dashboard nor the sampler can trigger a script change.
+
+### Restore the original script
+
+Select the same profile. If you use a quota action, change it to **Alert only**, save and wait for the previous GPT selection to be released. Right-click the Traffic Meter tray icon, choose **Restore original script**, confirm and reactivate the profile in Clash Verge.
+
+The first install saves the exact original bytes beside the script as `<script>.js.olk-backup`. Enabling again keeps that backup, including when you update the bundled extension. Restoration moves the backup back into place. If you already pasted the same script manually, there is no earlier copy for Traffic Meter to recover.
+
+If the script or backup has changed, the tool refuses to overwrite it. Save a copy of both files before comparing them in the Clash Verge `profiles` folder. The backup contains the original JavaScript and may contain private settings. Keep it private. **Cleanup.exe** leaves both files in place, so restore before removing the tool if you want to undo the routing change.
+
+### Install manually
+
 1. Open [Settings](http://127.0.0.1:18761/#quota-settings) and choose **Copy full script** under **At the daily limit**. The complete [routing script](../extensions/gpt-us.js) includes US node filtering, a link to the primary selector when available, and a `REJECT` option. **View script** shows exactly what will be copied.
 2. In Clash Verge, right-click your subscription and open **Extension script**. Back up any custom code first. Leave the global script alone.
 3. Select all text in the editor, paste the full script and save. If your browser blocks clipboard access, the dashboard selects the script for you. Press **Ctrl+C** to copy it.
@@ -32,7 +51,7 @@ With Clash in **Rule** mode, choose **Check all** in **Exit IPs** or **Check** o
 | Primary proxy IP | [IP.SB](https://ip.sb/api/) at `api.ip.sb/geoip` | The chain includes the primary selector and its current proxy, outside the GPT group. |
 | GPT IP | [ChatGPT](https://chatgpt.com/cdn-cgi/trace) | The connection passes through the GPT selector and its current choice. The check is skipped while GPT is blocked. |
 
-The meter opens an HTTPS tunnel through the local HTTP or mixed port. It matches the tunnel against the live Clash connection list by host, ports, protocol and local address. A missing, ambiguous or unexpected chain produces a warning. The meter never selects a node, changes routing rules or retries over a different route.
+The meter opens an HTTPS tunnel through the local HTTP or mixed port. It matches the tunnel against the live Clash connection list by host, ports, protocol and local address. A missing, ambiguous or unexpected chain produces a warning. An IP check never selects a node, changes routing rules or retries over a different route.
 
 The GPT card also checks whether other active ChatGPT and OpenAI connections pass through the GPT group. If none are visible, only the diagnostic request was verified. Different websites, IPv4 and IPv6, and existing connections can use different exits. A shared IP is expected when following the primary proxy. Two different proxies can also share an address. A change alert compares successful checks in the current tab.
 

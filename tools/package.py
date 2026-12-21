@@ -15,13 +15,13 @@ FILES = (
     "LICENSE", "README.md", "Start.cmd", "app.pyw", "Cleanup.exe",
     "CONTRIBUTING.md", "docs/guide.md", "locales/en.json", "locales/zh-CN.json", "meter/i18n.py",
     "cleanup/build.cmd", "cleanup/Locale.cs", "cleanup/Monitor.cs", "cleanup/Storage.cs", "cleanup/Program.cs",
-    "extensions/gpt-us.js", "meter/__init__.py", "meter/model.py", "meter/pipe.py",
+    "extensions/gpt-us.js", "meter/__init__.py", "meter/model.py", "meter/pipe.py", "meter/extension.py",
     "meter/service.py", "meter/guard.py", "meter/tray.py", "meter/egress.py", "meter/geo.py",
     "web/index.html", "web/traffic-meter.ico",
     "web/style.css", "web/app.js", "tools/package.py",
     "tests/__init__.py", "tests/test_meter.py", "tests/test_storage.py", "tests/test_i18n.py",
     "tests/test_cleanup.py", "tests/test_guard.py", "tests/test_egress.py", "tests/CleanupFixture.cs",
-    "tests/us_nodes.cjs", "tests/egress_ui.cjs",
+    "tests/us_nodes.cjs", "tests/egress_ui.cjs", "tests/test_extension.py",
 )
 
 

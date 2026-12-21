@@ -182,6 +182,7 @@ class LocalApiTest(unittest.TestCase):
         data=json.loads(self.call("GET","/api/status?period=30")[1])
         self.assertEqual(len(data["days"]),30)
         headers={"Origin":s.url,"Content-Type":"application/json","X-Meter-Token":data["token"]}
+        self.assertEqual(self.call("POST","/api/extension",headers,'{"restore":false}')[0],404)
         self.assertEqual(self.call("POST","/api/settings",headers,'{"limit":100,"rates":{}}')[0],200)
         self.assertEqual(self.call("POST","/api/settings",headers,'{"limit":-1,"rates":{}}')[0],400)
         self.assertEqual(s.monitor.db.limit,100)
